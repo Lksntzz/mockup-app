@@ -133,7 +133,7 @@ describe('catálogo de artes', () => {
     expect(modeloPorId(42)).toBeUndefined();
   });
   test('toda fonte de nome do catálogo tem tabela de acentos gerada', () => {
-    for (const m of MODELOS) expect(FONTES_ACENTOS[m.fonteNome.acentos], m.id).toBeDefined();
+    for (const m of MODELOS) if (m.fonteNome.acentos !== undefined) expect(FONTES_ACENTOS[m.fonteNome.acentos], m.id).toBeDefined();
   });
 });
 
@@ -278,9 +278,9 @@ describe('arte só com nome (Manicure)', () => {
     expect(m).toBeDefined();
     expect(m.inicial).toBeUndefined();
     expect(m.fonteInicial).toBeUndefined();
-    expect(m.nome.tamanhoPt).toBeCloseTo(50.575, 3);
+    expect(m.nome.tamanhoPt).toBe(25); // estimado da prévia do .cdr novo (Mystical Snow); conferir na prévia do app
     expect(m.nome.cor).toBe('#373435');
-    expect(m.fonteNome.familia).toBe('Cream Candy');
+    expect(m.fonteNome.familia).toBe('Mystical Snow');
   });
   test('validarEntrada não exige a letra grande quando a arte não tem', () => {
     const v = validarEntrada({ nome: 'Flávia Silva', inicial: undefined }, false, false, true);
@@ -296,3 +296,17 @@ describe('arte só com nome (Manicure)', () => {
   });
 });
 
+
+describe('arte Manicure (Mystical Snow, sem onda nem acento desenhado)', () => {
+  const m = modeloPorId('manicure')!;
+  test('usa a Mystical Snow', () => expect(m.fonteNome.familia).toBe('Mystical Snow'));
+  test('nome sai como texto puro, com acento da própria fonte e sem variação de início/fim', () => {
+    expect(nomeHtml('Cecília', m)).toBe('<span>C</span>ecíli<span>a</span>');
+    expect(nomeHtml('Érica', m)).not.toContain('<svg');
+  });
+  test('página não pede variação OpenType de início/fim', () => {
+    const h = htmlDaPagina({ arteUrl: 'file:///a/arte.png', modelo: m }, 'Ana', 'A');
+    expect(h).not.toContain('font-feature-settings');
+    expect(h).toContain('local("Mystical Snow")');
+  });
+});

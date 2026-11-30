@@ -9,11 +9,11 @@ export const PAGINA_MM = { largura: 210, altura: 297 } as const;
  */
 export interface FonteDoTexto { familia: string; alternativas: readonly string[] }
 export interface FonteDoNome extends FonteDoTexto {
-  /** Chave da tabela de acentos desta fonte (src/personalizar/acentos.ts). */
-  acentos: string;
-  /** Variação OpenType da primeira letra do nome (linha de início) e da última (linha de fim). */
-  inicio: string;
-  fim: string;
+  /** Chave da tabela de acentos desta fonte (src/personalizar/acentos.ts). Ausente: a fonte já tem as letras acentuadas e o nome sai como texto puro. */
+  acentos?: string;
+  /** Variação OpenType da primeira letra do nome (linha de início) e da última (linha de fim). Ausentes: a fonte não tem essas variações (sem curva no início e no fim). */
+  inicio?: string;
+  fim?: string;
   /** Largura (em 1/1000 de em) de algumas letras na fonte do designer: serve para avisar se a fonte deste computador é outra versão. */
   largurasEsperadas?: Readonly<Record<string, number>>;
 }
@@ -44,6 +44,13 @@ const CREAM_CANDY: FonteDoNome = {
   inicio: 'ss03',
   fim: 'ss02',
   largurasEsperadas: { a: 297, e: 202, o: 195, A: 561, M: 770, i: 155, l: 242, s: 253 },
+};
+
+/** Sem variações de início/fim e com acentos próprios: o nome sai como texto puro. Larguras medidas no arquivo da fonte do designer. */
+const MYSTICAL_SNOW: FonteDoNome = {
+  familia: 'Mystical Snow',
+  alternativas: ['Mystical Snow', 'MysticalSnow', 'Mystical Snow Regular'],
+  largurasEsperadas: { a: 475, e: 335, o: 471, A: 555, M: 1193, i: 246, l: 413, s: 329 },
 };
 
 const ANGELINA_MALIKA: FonteDoNome = {
@@ -114,8 +121,8 @@ export const MODELOS: readonly ModeloDeArte[] = [
     id: 'manicure',
     titulo: 'Manicure',
     arte: 'manicure.jpg',
-    fonteNome: CREAM_CANDY,
-    nome: { centroMm: { x: 104.788, y: 209.375 }, tamanhoPt: 50.575, larguraMaxMm: 130, cor: '#373435' },
+    fonteNome: MYSTICAL_SNOW,
+    nome: { centroMm: { x: 104.788, y: 209.375 }, tamanhoPt: 25, larguraMaxMm: 130, cor: '#373435' },
   },
 ];
 
@@ -227,12 +234,15 @@ export interface RecursosDaPagina {
 
 /** O miolo do elemento do nome (primeira letra com a variação de início, meio, última com a de fim). Também usado para trocar só o nome numa página já carregada. */
 export function nomeHtml(nome: string, modelo: ModeloDeArte = MODELO_PADRAO): string {
-  const fonte = FONTES_ACENTOS[modelo.fonteNome.acentos] ?? ACENTOS_PADRAO;
   const chars = [...nome.normalize('NFC')];
-  const primeira = letraHtml(chars[0] ?? '', true, fonte);
-  const meio = chars.slice(1, -1).map((c) => letraHtml(c, false, fonte)).join('');
-  const ultima = chars.length > 1 ? letraHtml(chars[chars.length - 1] ?? '', false, fonte) : '';
-  return `<span class="a">${primeira}</span>${meio}<span class="z">${ultima}</span>`;
+  const propria = modelo.fonteNome.acentos === undefined; // acentos da própria fonte: texto puro, sem acento desenhado
+  const fonte = FONTES_ACENTOS[modelo.fonteNome.acentos ?? ''] ?? ACENTOS_PADRAO;
+  const letra = (c: string, inicio: boolean) => (propria ? escaparHtml(c) : letraHtml(c, inicio, fonte));
+  const primeira = letra(chars[0] ?? '', true);
+  const meio = chars.slice(1, -1).map((c) => letra(c, false)).join('');
+  const ultima = chars.length > 1 ? letra(chars[chars.length - 1] ?? '', false) : '';
+  const [ca, cz] = propria ? ['', ''] : [' class="a"', ' class="z"'];
+  return `<span${ca}>${primeira}</span>${meio}<span${cz}>${ultima}</span>`;
 }
 
 /**
@@ -263,7 +273,7 @@ html,body{margin:0;padding:0;background:#fff;overflow:hidden}
 .fr{position:absolute;left:0;top:0;width:100%;height:100%;background:url("${css(r.frenteUrl ?? '')}") 0 0/100% 100% no-repeat}
 ${ini ? `.ini{position:absolute;left:${ini.centroMm.x}mm;top:${ini.centroMm.y}mm;transform:translate(-50%,-50%)${ini.escalaX ? ` scaleX(${ini.escalaX})` : ''};font:${ini.tamanhoPt}pt/1 "InicialFonte";white-space:nowrap;${corDaInicial(ini)}}` : ''}
 .nome{position:absolute;left:${m.nome.centroMm.x}mm;top:${m.nome.centroMm.y}mm;transform:translate(-50%,-50%);font:${m.nome.tamanhoPt}pt/1 "NomeFonte";color:${m.nome.cor};white-space:nowrap}
-.a{font-feature-settings:"${mod.fonteNome.inicio}"}.z{font-feature-settings:"${mod.fonteNome.fim}"}
+${mod.fonteNome.inicio ? `.a{font-feature-settings:"${mod.fonteNome.inicio}"}` : ''}${mod.fonteNome.fim ? `.z{font-feature-settings:"${mod.fonteNome.fim}"}` : ''}
 .ac{display:inline-block;width:1em;height:2em;margin:-2em -1em 0 0;overflow:visible;vertical-align:baseline}.ac path{fill:currentColor}
 .med{position:absolute;left:-99999px;top:0;font-size:1000px;line-height:1;white-space:nowrap;font-family:"NomeFonte"}
 </style></head><body><div class="pg">${ini ? `<div class="ini" id="ini">${escaparHtml(inicial)}</div>` : ''}${frente}<div class="nome" id="nome">${nomeHtml(nome, mod)}</div></div>
