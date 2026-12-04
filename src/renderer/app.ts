@@ -1,4 +1,4 @@
-import { aplicarPadraoInicial, capturarPadraoInicial, CHAVE_PADRAO_INICIAL, lerPadraoInicial, type PadraoInicial } from '../app/padrao-inicial';
+import { aplicarPadraoInicial, capturarPadraoInicial, escolhasIniciais, CHAVE_PADRAO_INICIAL, lerPadraoInicial, type PadraoInicial } from '../app/padrao-inicial';
 import { desenharModelo } from './modelo-inicial';
 import { painelPreviaCliente } from './previa-cliente';
 import type { ResultadoMover } from '../main/pasta-fluxo';
@@ -76,7 +76,18 @@ let modoPrevia: Modo = 'frente';
 let info: InfoDaCapa[] = [];
 let padraoInicial: PadraoInicial | undefined;
 try { padraoInicial = lerPadraoInicial(localStorage.getItem(CHAVE_PADRAO_INICIAL)); } catch { /* sem armazenamento */ }
-let modeloDesenhado = false;
+let modeloEditado: PadraoInicial | undefined;
+let ultimaPreviaModelo: Raster | null = null;
+let quadroModelo = 0;
+function modeloAtual(): PadraoInicial | undefined {
+  if (modeloEditado) return modeloEditado;
+  if (!pacote) return;
+  return {
+    escolhas: escolhasIniciais(pacote.pack, padraoInicial),
+    frente: ajusteValido(padraoInicial?.frente),
+    verso: ajusteValido(padraoInicial?.verso),
+  };
+}
 let trocandoArte = false;
 let contadorDePrevias = 0;
 let nomeDoPdf = '';
@@ -154,13 +165,19 @@ function atualizarControlesDoGerador(): void {
 }
 
 function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto'): void {
+  if (document.body.dataset.estado !== e) {
+    arrasto = null;
+    mouseNaPrevia = false;
+  }
   document.body.dataset.estado = e;
   const pronto = e === 'pronto';
   $('previa').hidden = !pronto;
-  $('modelo-inicial-canvas').hidden = pronto || !modeloDesenhado;
-  $('modelo-inicial-status').hidden = pronto || modeloDesenhado;
+  $('modelo-inicial-canvas').hidden = pronto || !ultimaPreviaModelo;
+  $('modelo-inicial-status').hidden = pronto || !!ultimaPreviaModelo;
   $('selo-exemplo').hidden = pronto;
-  $('painel-inicial').hidden = pronto;
+  $('painel-inicial').hidden = e !== 'vazio';
+  $('painel-acabamento').hidden = !pronto && e !== 'vazio';
+  $('salvar-padrao-inicial').hidden = !pronto && e !== 'vazio';
   $('painel-trabalho').hidden = !pronto;
   $('titulo-capa').hidden = !pronto;
   $('lista').hidden = !pronto;
@@ -170,25 +187,30 @@ function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto
   $('abas').hidden = !pronto;
   $('dica-previa').textContent = pronto
     ? 'Arraste na prévia para posicionar a arte. Use os cantos ou a roda do mouse para ajustar o zoom.'
-    : 'Arraste um PDF, PNG ou JPG aqui ou clique em Carregar arte.';
-  if (e === 'vazio') atualizarModeloInicial();
+    : 'Arraste a capa ou use a roda para ajustar o exemplo. Para usar uma arte real, clique em Carregar arte.';
+  if (e === 'vazio') {
+    atualizarModeloInicial();
+    desenharPainel();
+  }
   desenharFilaCliente();
 }
 
 function atualizarModeloInicial(): void {
   const canvas = $<HTMLCanvasElement>('modelo-inicial-canvas');
   const status = $('modelo-inicial-status');
-  $('modelo-inicial-padrao').textContent = padraoInicial
-    ? 'Ao carregar uma arte nova, aplico suas cores, zoom e posição salvos.'
-    : 'Ajustes padrão do aplicativo.';
-  $('modelo-limpar-padrao').hidden = !padraoInicial;
-  if (!pacote || modeloDesenhado) return;
+  $('modelo-inicial-padrao').textContent = modeloEditado
+    ? 'Ajustes em teste. Salve o padrão para usar em novas artes.'
+    : padraoInicial ? 'Mostrando seu padrão salvo para novas artes.' : 'Experimente os ajustes no exemplo e salve seu padrão.';
+  $('modelo-limpar-padrao').hidden = !padraoInicial && !modeloEditado;
+  if (!pacote || document.body.dataset.estado !== 'vazio') return;
   try {
-    pintar(canvas, desenharModelo(pacote, padraoInicial), 2);
-    modeloDesenhado = true;
+    ultimaPreviaModelo = desenharModelo(pacote, modeloAtual());
+    pintar(canvas, ultimaPreviaModelo, 2);
     canvas.hidden = false;
     status.hidden = true;
+    if (mouseNaPrevia) desenharGuia();
   } catch (e) {
+    ultimaPreviaModelo = null;
     canvas.hidden = true;
     status.hidden = false;
     status.textContent = 'A prévia do modelo não está disponível. Você ainda pode carregar a arte.';
@@ -196,13 +218,25 @@ function atualizarModeloInicial(): void {
   }
 }
 
+function pedirPreviaModelo(): void {
+  if (quadroModelo) return;
+  quadroModelo = window.requestAnimationFrame(() => {
+    quadroModelo = 0;
+    atualizarModeloInicial();
+  });
+}
+
 function salvarPadraoInicial(p: PadraoInicial | undefined): void {
   try {
     if (p) localStorage.setItem(CHAVE_PADRAO_INICIAL, JSON.stringify(p));
     else localStorage.removeItem(CHAVE_PADRAO_INICIAL);
     padraoInicial = p;
-    modeloDesenhado = false;
-    if (document.body.dataset.estado === 'vazio') atualizarModeloInicial();
+    modeloEditado = undefined;
+    ultimaPreviaModelo = null;
+    if (document.body.dataset.estado === 'vazio') {
+      atualizarModeloInicial();
+      desenharPainel();
+    }
     mensagem(p ? 'Padrão inicial salvo para novas artes. Seus rascunhos não foram alterados.' : 'Padrão original do aplicativo restaurado.');
   } catch {
     mensagem('Não consegui salvar o padrão inicial neste computador.', true);
@@ -291,14 +325,24 @@ let arrasto: { tipo: 'corpo' | 'canto'; de: [number, number]; inicial: import('.
 let mapaDaArte: { pack: Pack; mapa: ReturnType<typeof criarMapa> } | null = null;
 let temporizadorDoPainel = 0;
 
+function editandoModelo(): boolean {
+  return document.body.dataset.estado === 'vazio';
+}
+
+function canvasDaGuia(): HTMLCanvasElement {
+  return $(editandoModelo() ? 'modelo-inicial-canvas' : 'previa');
+}
+
 /** O pacote da prévia que a guia está editando: o da frente ou o do verso (já carregado), conforme a aba. */
 function pacoteDaGuia(): { pack: Pack; layers: Map<string, Raster> } | null {
-  if (modoPrevia === 'frente') return pacote;
+  if (editandoModelo() || modoPrevia === 'frente') return pacote;
   if (modoPrevia === 'verso' && estado?.capas[estado.selecionada]?.back) return pacotesCarregados.get('verso') ?? null;
   return null;
 }
 function guiaAtiva(): boolean {
-  return !!estado && !!pacoteDaGuia();
+  const e = document.body.dataset.estado;
+  if (trocandoArte || trocandoCliente || exportando || !pacoteDaGuia()) return false;
+  return e === 'vazio' ? !!ultimaPreviaModelo : e === 'pronto' && !!estado;
 }
 function mapaAtual() {
   const p = pacoteDaGuia();
@@ -306,19 +350,28 @@ function mapaAtual() {
   if (mapaDaArte?.pack !== p.pack) mapaDaArte = { pack: p.pack, mapa: criarMapa(p.pack.artCorners) };
   return mapaDaArte.mapa;
 }
+/** O exemplo é isolado da arte do cliente; a guia pode usar qualquer uma das duas prévias. */
+function pintarBaseDaGuia(canvas: HTMLCanvasElement): boolean {
+  const exemplo = editandoModelo();
+  const r = exemplo ? ultimaPreviaModelo : ultimaPrevia;
+  if (!r) return false;
+  pintar(canvas, r, exemplo || rascunhos.has(r) ? 2 : 1);
+  return true;
+}
 /** Quanto a prévia mostrada é menor que o pacote (1 = tamanho cheio, 0,5 = rascunho). */
 function escalaDaPrevia(): number {
-  const canvas = $<HTMLCanvasElement>('previa');
+  const canvas = canvasDaGuia();
   const p = pacoteDaGuia();
   return p && p.pack.canvas.width > 0 ? canvas.width / p.pack.canvas.width : 1;
 }
 function ajusteAtual() {
+  if (editandoModelo()) return modeloAtual()?.frente ?? AJUSTE_NULO;
   const capa = estado?.capas[estado.selecionada];
   return ajusteValido((modoPrevia === 'verso' ? capa?.ajusteVerso : capa?.ajuste) ?? AJUSTE_NULO);
 }
 /** Ponto do mouse na folha da arte (0 a 1), ou null se a guia não está ativa. */
 function pontoDaArte(ev: MouseEvent | PointerEvent): [number, number] | null {
-  const canvas = $<HTMLCanvasElement>('previa');
+  const canvas = canvasDaGuia();
   const mapa = mapaAtual();
   if (!guiaAtiva() || !mapa) return null;
   const r = canvas.getBoundingClientRect();
@@ -328,10 +381,9 @@ function pontoDaArte(ev: MouseEvent | PointerEvent): [number, number] | null {
   return mapa.paraArte([(((ev.clientX - r.left) * canvas.width) / r.width) / e, (((ev.clientY - r.top) * canvas.height) / r.height) / e]);
 }
 function desenharGuia(): void {
-  const canvas = $<HTMLCanvasElement>('previa');
+  const canvas = canvasDaGuia();
   const mapa = mapaAtual();
-  if (!guiaAtiva() || !mapa || !ultimaPrevia) return;
-  pintar(canvas, ultimaPrevia, rascunhos.has(ultimaPrevia) ? 2 : 1);
+  if (!guiaAtiva() || !mapa || !pintarBaseDaGuia(canvas)) return;
   const ctx = canvas.getContext('2d')!;
   const r = canvas.getBoundingClientRect();
   const k = r.width > 0 ? canvas.width / r.width : 1;
@@ -361,6 +413,14 @@ function desenharGuia(): void {
   ctx.restore();
 }
 function aplicarAjusteDaGuia(novo: import('../engine/ajuste').Ajuste): void {
+  if (!guiaAtiva()) return;
+  if (editandoModelo()) {
+    const modelo = modeloAtual();
+    if (!modelo) return;
+    modeloEditado = { ...modelo, frente: ajusteValido(novo) };
+    pedirPreviaModelo();
+    return;
+  }
   if (!estado) return;
   estado = setAjuste(estado, estado.selecionada, novo, modoPrevia === 'verso' ? 'verso' : 'frente');
   pedirPrevia(true);
@@ -372,8 +432,8 @@ function aplicarAjusteDaGuia(novo: import('../engine/ajuste').Ajuste): void {
     salvarRascunho();
   }, 220);
 }
-{
-  const canvas = $<HTMLCanvasElement>('previa');
+for (const id of ['previa', 'modelo-inicial-canvas']) {
+  const canvas = $<HTMLCanvasElement>(id);
   canvas.title = 'Frente: arraste a arte para mover, arraste os cantos para mudar o tamanho, use a roda do mouse para aproximar ou afastar. Duplo clique volta ao original.';
   const raioDoCanto = 0.06;
   canvas.addEventListener('pointerenter', () => {
@@ -385,7 +445,7 @@ function aplicarAjusteDaGuia(novo: import('../engine/ajuste').Ajuste): void {
   });
   canvas.addEventListener('pointerleave', () => {
     mouseNaPrevia = false;
-    if (!arrasto && ultimaPrevia && guiaAtiva()) pintar(canvas, ultimaPrevia, rascunhos.has(ultimaPrevia) ? 2 : 1);
+    if (!arrasto && guiaAtiva()) pintarBaseDaGuia(canvas);
   });
   canvas.addEventListener('pointerdown', (ev) => {
     const p = pontoDaArte(ev);
@@ -424,6 +484,10 @@ function aplicarAjusteDaGuia(novo: import('../engine/ajuste').Ajuste): void {
       if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId);
     } catch {
       // nada a soltar
+    }
+    if (id === 'modelo-inicial-canvas') {
+      pedirPreviaModelo();
+      return;
     }
     window.clearTimeout(temporizadorDoPainel);
     pedirPrevia();
@@ -541,11 +605,12 @@ function desenharLista(): void {
 }
 
 function desenharPainel(): void {
-  if (!estado || !pacote) return;
-  const capa = estado.capas[estado.selecionada]!;
-  $('titulo-capa').textContent = `Capa ${estado.selecionada + 1}`;
-  // copiar as cores para "todas as capas" só faz sentido quando há mais de uma
-  $('copiar').hidden = estado.capas.length < 2;
+  if (!pacote) return;
+  const exemplo = editandoModelo();
+  const cores = exemplo ? modeloAtual()?.escolhas : estado?.capas[estado.selecionada]?.choices;
+  if (!cores) return;
+  if (!exemplo && estado) $('titulo-capa').textContent = `Capa ${estado.selecionada + 1}`;
+  $('copiar').hidden = exemplo || (estado?.capas.length ?? 0) < 2;
   const grupos = $('grupos');
   grupos.replaceChildren();
   for (const acc of ACESSORIOS) {
@@ -562,12 +627,22 @@ function desenharPainel(): void {
       b.style.background = opcao.swatch;
       b.title = opcao.label;
       b.setAttribute('aria-label', `${NOMES[acc]} ${opcao.label}`);
-      b.setAttribute('aria-pressed', String(capa.choices[acc] === opcao.id));
+      b.setAttribute('aria-pressed', String(cores[acc] === opcao.id));
       b.dataset.acc = acc;
       b.dataset.id = opcao.id;
-      b.disabled = !isAvailable(pacote.pack, { ...capa.choices, [acc]: opcao.id });
+      b.disabled = !isAvailable(pacote.pack, { ...cores, [acc]: opcao.id });
       if (b.disabled) b.title = `${opcao.label}: não combina com as outras escolhas desta capa`;
       b.addEventListener('click', () => {
+        if (editandoModelo()) {
+          const modelo = modeloAtual();
+          if (!modelo || !pacote) return;
+          const escolhas = { ...modelo.escolhas, [acc]: opcao.id };
+          if (!isAvailable(pacote.pack, escolhas)) return;
+          modeloEditado = { ...modelo, escolhas };
+          desenharPainel();
+          pedirPreviaModelo();
+          return;
+        }
         if (!estado) return;
         estado = setColor(estado, estado.selecionada, acc, opcao.id);
         if (estado.lastError) mensagem(estado.lastError, true);
@@ -580,7 +655,7 @@ function desenharPainel(): void {
     }
     const escolhida = document.createElement('div');
     escolhida.className = 'escolhida';
-    escolhida.textContent = pacote.pack.options[acc].find((o) => o.id === capa.choices[acc])?.label ?? '';
+    escolhida.textContent = pacote.pack.options[acc].find((o) => o.id === cores[acc])?.label ?? '';
     bloco.append(titulo, bolinhas, escolhida);
     grupos.append(bloco);
   }
@@ -2445,9 +2520,14 @@ async function carregarArte(selecionar: () => Promise<ArquivoPdf | null>): Promi
 }
 $('carregar-arte').addEventListener('click', () => void carregarArte(() => api.escolherPdf()));
 $('salvar-padrao-inicial').addEventListener('click', () => {
-  if (!estado || document.body.dataset.estado !== 'pronto' || trocandoArte || trocandoCliente || exportando) return;
-  const capa = estado.capas[estado.selecionada];
-  if (capa) salvarPadraoInicial(capturarPadraoInicial(capa));
+  if (trocandoArte || trocandoCliente || exportando) return;
+  if (editandoModelo()) {
+    const modelo = modeloAtual();
+    if (modelo) salvarPadraoInicial(modelo);
+    return;
+  }
+  const capa = estado?.capas[estado.selecionada];
+  if (capa && document.body.dataset.estado === 'pronto') salvarPadraoInicial(capturarPadraoInicial(capa));
 });
 $('modelo-limpar-padrao').addEventListener('click', () => salvarPadraoInicial(undefined));
 $('voltar').addEventListener('click', async () => {

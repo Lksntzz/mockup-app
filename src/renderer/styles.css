@@ -653,10 +653,10 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .painel-cabeca { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 12px; }
 .painel-cabeca h2 { font-size: 16px; }
 .secao-editor, .painel .saidas legend { font-size: 13px; color: var(--texto); font-weight: 700; text-transform: none; letter-spacing: 0; }
-.painel-inicial section, #painel-trabalho > section {
+#painel-acabamento {
   padding: 10px 10px 4px; border: 1px solid var(--borda); border-radius: 8px;
 }
-.painel-inicial section + section { margin-top: 10px; }
+.painel-inicial { padding: 7px 2px 4px; }
 .painel-inicial p { margin: 5px 0 8px; }
 .painel #grupos { margin-top: 9px; }
 .painel .grupo { margin-bottom: 9px; }
@@ -674,4 +674,4 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .qualidade summary .selo { margin: 0; padding-block: 1px; padding-inline: 7px; font-size: 12px; }
 .qualidade-detalhe { padding: 6px 2px 2px; }
 .painel #copiar, .painel #salvar-padrao-inicial, .painel #modelo-limpar-padrao { text-align: left; }
-.painel #salvar-padrao-inicial { color: var(--acento); }
+.painel #salvar-padrao-inicial { width: 100%; margin-top: 7px; color: var(--acento); }

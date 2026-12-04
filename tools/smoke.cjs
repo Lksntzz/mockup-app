@@ -64,6 +64,13 @@ app.on('browser-window-created', (_e, win) => {
       conferir(await js("!document.querySelector('#modelo-inicial-canvas').hidden && !document.querySelector('#painel').hidden"), 'o editor abre com o mockup de exemplo e o painel no mesmo layout');
       conferir(await js("document.querySelector('#carregar-arte').textContent === 'Carregar arte' && document.querySelector('#exportar').disabled"), 'sem arte é possível carregar, mas não finalizar');
 
+      conferir(await js("!document.querySelector('#salvar-padrao-inicial').hidden && !!document.querySelector('#grupos .bolinha') && document.querySelector('#painel-trabalho').hidden"), 'o exemplo pode ser personalizado antes de abrir um arquivo, sem opções de exportação');
+      await js("document.querySelector('[data-acc=elastico][data-id=rosa]').click()");
+      conferir(await js("document.querySelector('[data-acc=elastico][aria-pressed=true]').dataset.id === 'rosa'"), 'é possível testar uma cor no próprio exemplo');
+      await js("document.getElementById('salvar-padrao-inicial').click()");
+      conferir(await js("JSON.parse(localStorage.getItem('mockup-agenda.padrao-inicial.v1')).escolhas.elastico === 'rosa'"), 'os ajustes do exemplo ficam salvos como padrão');
+      await js("document.getElementById('modelo-limpar-padrao').click()");
+
       // clicar no botão do topo abre a escolha de arquivo
       await js("document.getElementById('carregar-arte').click()");
       conferir(await ate("document.body.dataset.estado === 'pronto' && Number(document.body.dataset.previa) >= 1", 'PDF carregado'), 'Carregar arte abriu o PDF e mostrou a prévia');

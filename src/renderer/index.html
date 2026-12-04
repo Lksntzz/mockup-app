@@ -122,23 +122,17 @@
             <h2 id="titulo-ajustes">Ajustes do mockup</h2>
             <span id="titulo-capa" class="selo-exemplo" hidden>Capa</span>
           </header>
-          <div id="painel-inicial" class="painel-inicial">
-            <section>
-              <h3 class="secao-editor">Ajustes iniciais</h3>
-              <p id="modelo-inicial-padrao" class="dica">Ajustes padrão do aplicativo.</p>
-              <button id="modelo-limpar-padrao" class="discreto" type="button" hidden>Voltar ao padrão do aplicativo</button>
-            </section>
-            <section>
-              <h3 class="secao-editor">Acabamento e imagens</h3>
-              <p class="dica">Carregue uma arte para escolher Wire-O, elástico, tassel e quais imagens gerar.</p>
-            </section>
+          <section id="painel-acabamento" aria-labelledby="titulo-acabamento" hidden>
+            <h3 id="titulo-acabamento" class="secao-editor">Acabamento</h3>
+            <div id="grupos"></div>
+            <button id="copiar" class="discreto" type="button" hidden>Copiar estas cores para todas as capas</button>
+          </section>
+          <div id="painel-inicial" class="painel-inicial" hidden>
+            <p id="modelo-inicial-padrao" class="dica">Experimente os ajustes na prévia. Salve para aplicá-los às novas artes.</p>
+            <button id="modelo-limpar-padrao" class="discreto" type="button" hidden>Voltar ao padrão do aplicativo</button>
+            <p class="dica">As opções de imagens a gerar ficam disponíveis depois de carregar uma arte.</p>
           </div>
           <div id="painel-trabalho" hidden>
-            <section aria-labelledby="titulo-acabamento">
-              <h3 id="titulo-acabamento" class="secao-editor">Acabamento</h3>
-              <div id="grupos"></div>
-              <button id="copiar" class="discreto" type="button">Copiar estas cores para todas as capas</button>
-            </section>
             <fieldset id="saidas" class="saidas">
               <legend>Imagens a gerar</legend>
               <label><input id="saida-frente" type="checkbox" checked /> Frente</label>
@@ -162,8 +156,8 @@
               <summary><span id="qualidade-selo" class="selo"></span></summary>
               <div id="qualidade-detalhe" class="qualidade-detalhe"></div>
             </details>
-            <button id="salvar-padrao-inicial" class="discreto" type="button" title="Usa cores, zoom e posição da capa selecionada nas novas artes; não altera trabalhos salvos.">Salvar ajustes como padrão</button>
           </div>
+          <button id="salvar-padrao-inicial" class="secundario" type="button" title="Aplica as cores, o zoom e a posição às novas artes; não altera trabalhos salvos." hidden>Salvar ajustes como padrão</button>
         </div>
         <div class="acoes">
           <div class="acoes-linha">
