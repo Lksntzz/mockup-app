@@ -1,3 +1,5 @@
+import { aplicarPadraoInicial, capturarPadraoInicial, CHAVE_PADRAO_INICIAL, lerPadraoInicial, type PadraoInicial } from '../app/padrao-inicial';
+import { desenharModelo } from './modelo-inicial';
 import { painelPreviaCliente } from './previa-cliente';
 import type { ResultadoMover } from '../main/pasta-fluxo';
 import { vizinhosDaFila } from '../app/fila-clientes';
@@ -72,6 +74,10 @@ let pacote: { pack: Pack; layers: Map<string, Raster> } | null = null;
 let estado: AppState | null = null;
 let modoPrevia: Modo = 'frente';
 let info: InfoDaCapa[] = [];
+let padraoInicial: PadraoInicial | undefined;
+try { padraoInicial = lerPadraoInicial(localStorage.getItem(CHAVE_PADRAO_INICIAL)); } catch { /* sem armazenamento */ }
+let modeloDesenhado = false;
+let abrindoArteInicial = false;
 let contadorDePrevias = 0;
 let nomeDoPdf = '';
 let caminhoDoPdf = '';
@@ -141,8 +147,43 @@ function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto
   $('painel').hidden = e !== 'pronto';
   $('voltar').hidden = e !== 'pronto';
   $('abas').hidden = e !== 'pronto';
-  $('zona').toggleAttribute('aria-disabled', e !== 'vazio');
+  $<HTMLButtonElement>('carregar-arte').disabled = e !== 'vazio' || abrindoArteInicial;
+  if (e === 'vazio') atualizarModeloInicial();
   desenharFilaCliente();
+}
+
+function atualizarModeloInicial(): void {
+  const canvas = $<HTMLCanvasElement>('modelo-inicial-canvas');
+  const status = $('modelo-inicial-status');
+  $('modelo-inicial-padrao').textContent = padraoInicial
+    ? 'Ao carregar uma arte nova, aplico suas cores, zoom e posição salvos.'
+    : 'Ajustes padrão do aplicativo.';
+  $('modelo-limpar-padrao').hidden = !padraoInicial;
+  if (!pacote || modeloDesenhado) return;
+  try {
+    pintar(canvas, desenharModelo(pacote, padraoInicial));
+    modeloDesenhado = true;
+    canvas.hidden = false;
+    status.hidden = true;
+  } catch (e) {
+    canvas.hidden = true;
+    status.hidden = false;
+    status.textContent = 'A prévia do modelo não está disponível. Você ainda pode carregar a arte.';
+    console.warn('Prévia do modelo inicial:', e);
+  }
+}
+
+function salvarPadraoInicial(p: PadraoInicial | undefined): void {
+  try {
+    if (p) localStorage.setItem(CHAVE_PADRAO_INICIAL, JSON.stringify(p));
+    else localStorage.removeItem(CHAVE_PADRAO_INICIAL);
+    padraoInicial = p;
+    modeloDesenhado = false;
+    if (document.body.dataset.estado === 'vazio') atualizarModeloInicial();
+    mensagem(p ? 'Padrão inicial salvo para novas artes. Seus rascunhos não foram alterados.' : 'Padrão original do aplicativo restaurado.');
+  } catch {
+    mensagem('Não consegui salvar o padrão inicial neste computador.', true);
+  }
 }
 
 function textoDoErro(e: unknown): string {
@@ -766,6 +807,7 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
       await doc.close();
     }
     estado = createState(pacote.pack, artes, versos);
+    if (!retomada) estado = aplicarPadraoInicial(estado, padraoInicial);
     let aviso = '';
     if (retomada) {
       estado = aplicarEscolhas(estado, retomada.escolhas);
@@ -2334,22 +2376,35 @@ $('salvo-aprovar').addEventListener('click', () => {
   );
 });
 
-async function escolherEAbrir(): Promise<void> {
-  if (document.body.dataset.estado !== 'vazio') return;
+async function abrirArteInicial(selecionar: () => Promise<ArquivoPdf | null>): Promise<void> {
+  if (document.body.dataset.estado !== 'vazio' || abrindoArteInicial || trocandoCliente || exportando) return;
+  abrindoArteInicial = true;
+  const botao = $<HTMLButtonElement>('carregar-arte');
+  botao.disabled = true;
   try {
-    const arquivo = await api.escolherPdf();
-    if (arquivo) await abrirPdf(arquivo);
+    const arquivo = await selecionar();
+    if (!arquivo || document.body.dataset.estado !== 'vazio') return;
+    // Se o operador escolheu uma arte que já tinha rascunho, restaurar esse trabalho.
+    await filaRascunho;
+    const rascunho = trabalhos.buscar(arquivo.caminho)
+      ? undefined : (await api.listarRascunhos()).find(r => r.caminho === arquivo.caminho);
+    if (document.body.dataset.estado !== 'vazio') return;
+    mostrarAba('novo');
+    await abrirPdf(arquivo, rascunho);
   } catch (e) {
     mensagem(textoDoErro(e), true);
+  } finally {
+    abrindoArteInicial = false;
+    botao.disabled = document.body.dataset.estado !== 'vazio';
   }
 }
-$('zona').addEventListener('click', () => void escolherEAbrir());
-$('zona').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    void escolherEAbrir();
-  }
+$('carregar-arte').addEventListener('click', () => void abrirArteInicial(() => api.escolherPdf()));
+$('salvar-padrao-inicial').addEventListener('click', () => {
+  if (!estado || document.body.dataset.estado !== 'pronto' || trocandoCliente || exportando) return;
+  const capa = estado.capas[estado.selecionada];
+  if (capa) salvarPadraoInicial(capturarPadraoInicial(capa));
 });
+$('modelo-limpar-padrao').addEventListener('click', () => salvarPadraoInicial(undefined));
 $('voltar').addEventListener('click', () => {
   if (trocandoCliente || exportando) return;
   guardarAtual();
@@ -2518,11 +2573,7 @@ document.addEventListener('drop', async (e) => {
     mensagem('Volte ao início para abrir outro PDF.', true);
     return;
   }
-  try {
-    await abrirPdf(await api.lerPdf(api.caminhoDoArquivo(arquivo)));
-  } catch (err) {
-    mensagem(textoDoErro(err), true);
-  }
+  await abrirArteInicial(() => api.lerPdf(api.caminhoDoArquivo(arquivo)));
 });
 
 function mostrarAtualizacao(e: EstadoAtualizacao): void {

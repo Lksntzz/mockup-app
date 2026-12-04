@@ -62,7 +62,7 @@ app.on('browser-window-created', (_e, win) => {
       conferir(await js("document.getElementById('em-andamento').hidden"), 'sem trabalhos em andamento a lista não aparece');
 
       // clicar na área grande abre a escolha de arquivo
-      await js("document.getElementById('zona').click()");
+      await js("document.getElementById('carregar-arte').click()");
       conferir(await ate("document.body.dataset.estado === 'pronto' && Number(document.body.dataset.previa) >= 1", 'PDF carregado'), 'clicar na área da tela inicial abriu o PDF e mostrou a prévia');
       await foto('2-pdf-aberto.png');
       const n = await js("document.querySelectorAll('#lista .item').length");
@@ -169,7 +169,7 @@ app.on('browser-window-created', (_e, win) => {
       await js("document.getElementById('voltar').click()");
       arquivoDoDialogo = path.join(saida, 'nao-e-pdf.txt');
       fs.writeFileSync(arquivoDoDialogo, 'isto não é um PDF');
-      await js("document.getElementById('zona').click()");
+      await js("document.getElementById('carregar-arte').click()");
       await ate("document.getElementById('mensagem').classList.contains('erro')", 'erro de PDF');
       const msg = await js("document.getElementById('mensagem').textContent");
       conferir(msg.includes('não é um PDF'), `arquivo que não é PDF mostra mensagem clara ("${msg}")`);
@@ -235,7 +235,7 @@ app.on('browser-window-created', (_e, win) => {
 
       // imagens de especificação: reabre o PDF e marca só VT e sem canguru
       arquivoDoDialogo = pdfDoTrabalho;
-      await js("document.getElementById('zona').click()");
+      await js("document.getElementById('carregar-arte').click()");
       await ate("document.body.dataset.estado === 'pronto'", 'reabrir para a especificação');
       const marcar = (id, v) => js(`(() => { const c = document.getElementById('${id}'); c.checked = ${v}; c.dispatchEvent(new Event('change')); })()`);
       const marcada = (id) => js(`document.getElementById('${id}').checked`);
@@ -269,7 +269,7 @@ app.on('browser-window-created', (_e, win) => {
       conferir(Buffer.compare(cab2, fs.readFileSync(path.join(pastaMkp, 'CAPAS_capa-01_especificacao-sem-canguru.png'))) !== 0, 'VT e sem canguru são imagens diferentes');
 
       // verso: a página par do PDF vira o mockup de costas
-      await js("document.getElementById('zona').click()");
+      await js("document.getElementById('carregar-arte').click()");
       await ate("document.body.dataset.estado === 'pronto'", 'reabrir para o verso');
       conferir(!(await js("document.getElementById('aba-verso').disabled")), 'a aba Verso está liberada (o PDF tem páginas pares)');
       const antesDaPrevia = await js('document.body.dataset.previa');
@@ -316,7 +316,7 @@ app.on('browser-window-created', (_e, win) => {
       await ate("document.body.dataset.estado === 'vazio'", 'app recarregado');
       await espera(600);
       conferir(await js("document.getElementById('em-andamento').hidden"), 'depois de Terminar não sobra rascunho em disco');
-      await js("document.getElementById('zona').click()");
+      await js("document.getElementById('carregar-arte').click()");
       await ate("document.body.dataset.estado === 'pronto'", 'abrir para o rascunho');
       await js("document.querySelector('[data-acc=elastico][data-id=nenhum]').click()");
       await js("document.querySelectorAll('#lista .item')[2].click()");

@@ -34,7 +34,7 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
    - **Resultado esperado:** abre uma janela com título "Mockup da Agenda" e uma área vazia pedindo para abrir um PDF. Nenhuma tela de erro.
 
 ### 3. Abrir o `CAPAS.pdf`
-1. Clique em **Abrir PDF** (ou arraste o `CAPAS.pdf` para dentro da janela).
+1. Confira a prévia do modelo na abertura. Clique em **Carregar arte** (ou arraste o `CAPAS.pdf` para dentro da janela).
    - **Resultado esperado:** uma barra de progresso rápida e a mensagem **"5 capas carregadas."** A lista à esquerda mostra **5 capas** (as páginas 1, 3, 5, 7 e 9 do PDF — as páginas pares, que são o verso, não aparecem) e a prévia grande mostra a agenda com a arte da capa 1.
 
 ### 4. Cores diferentes em 2 capas
