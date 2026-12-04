@@ -34,6 +34,12 @@
     <!-- faixa do arquivo: aparece quando há um PDF aberto ou uma mensagem/progresso para mostrar -->
     <div id="faixa-arquivo" class="faixa-arquivo">
       <button id="voltar" class="secundario" type="button" hidden>← Fechar este PDF</button>
+      <div id="navegacao-cliente" class="nav-cliente" hidden>
+        <button id="fila-toggle" class="secundario" type="button" aria-expanded="false" aria-controls="fila-editor">Fila de clientes</button>
+        <button id="cliente-anterior" class="secundario" type="button" title="Cliente anterior da fila" aria-label="Cliente anterior da fila">‹</button>
+        <button id="cliente-proximo" class="secundario" type="button" title="Próximo cliente da fila" aria-label="Próximo cliente da fila">›</button>
+        <strong id="cliente-em-edicao"></strong>
+      </div>
       <span class="arquivo"><span id="nome-pdf" class="nome-pdf"></span><span id="capas-pdf" class="capas-pdf"></span></span>
       <span class="espaco"></span>
       <progress id="progresso" max="1" value="0" hidden></progress>
@@ -64,6 +70,12 @@
       <button id="reiniciar" class="primario" type="button" hidden>Reiniciar e atualizar</button>
     </div>
     <main class="area">
+      <aside id="fila-editor" class="coluna fila-editor" aria-label="Fila de trabalhos de clientes" hidden>
+        <h2 class="titulo-coluna">Fila de clientes</h2>
+        <p id="fila-contexto" class="dica"></p>
+        <div id="fila-itens"></div>
+        <button id="fila-ver-clientes" class="discreto" type="button">Voltar à aba Cliente</button>
+      </aside>
       <aside id="coluna-capas" class="coluna lista-coluna" aria-label="Capas do PDF">
         <h2 class="titulo-coluna">Capas</h2>
         <div id="lista" class="lista"></div>

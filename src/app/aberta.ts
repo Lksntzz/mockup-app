@@ -1,5 +1,13 @@
 /** Agenda aberta: o que é só conta (sem tela, sem PDF), para dar para testar. */
 
+export interface EstadoAgendaAberta {
+  marcada: boolean;
+  caminho?: string;
+  pagina: string;
+  titulo: string;
+  seta: boolean;
+}
+
 export type Ponto = [number, number];
 
 export const TITULO_PADRAO = 'Visão semanal completa';

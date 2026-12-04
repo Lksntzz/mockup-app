@@ -1,3 +1,5 @@
+import { vizinhosDaFila } from '../app/fila-clientes';
+import type { EstadoAgendaAberta } from '../app/aberta';
 import { iniciarConverte } from './converte';
 import { ferramentaValida, visibilidade, type Ferramenta } from '../app/ferramentas';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -71,7 +73,17 @@ let info: InfoDaCapa[] = [];
 let contadorDePrevias = 0;
 let nomeDoPdf = '';
 let caminhoDoPdf = '';
-const trabalhos = criarTrabalhos<AppState, InfoDaCapa[]>();
+type InfoDoTrabalho = { capas: InfoDaCapa[]; saidas: Saidas; modo: Modo; aberta: EstadoAgendaAberta };
+const trabalhos = criarTrabalhos<AppState, InfoDoTrabalho>();
+// Trocar de cliente nunca equivale a finalizar, exportar ou mover a pasta.
+let trocandoCliente = false;
+let exportando = false;
+let filaAberta = false;
+let rolagemClientes = 0;
+let focarClienteNaLista: string | undefined;
+const clientePorArquivo = new Map<string, string>();
+const arquivoPorCliente = new Map<string, string>();
+const clientesExpandidos = new Set<string>();
 
 const proximoQuadro = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -128,6 +140,7 @@ function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto
   $('voltar').hidden = e !== 'pronto';
   $('abas').hidden = e !== 'pronto';
   $('zona').toggleAttribute('aria-disabled', e !== 'vazio');
+  desenharFilaCliente();
 }
 
 function textoDoErro(e: unknown): string {
@@ -677,6 +690,7 @@ async function lerImagem(bytes: Uint8Array): Promise<Raster> {
 interface Retomada {
   escolhas: Choices[];
   saidas: Saidas;
+  aberta?: EstadoAgendaAberta;
   /** Capa que estava selecionada (só nos rascunhos). */
   selecionada?: number;
   /** Zoom e posição de cada capa (só nos rascunhos). */
@@ -693,7 +707,7 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
   if (retomada) trabalhos.remover(caminho); // o histórico manda: parte das cores salvas, não do que estava na memória
   const salvo = trabalhos.buscar(caminho);
   if (salvo) {
-    retomar(salvo.caminho);
+    await retomar(salvo.caminho);
     mensagem('Retomando de onde você parou.');
     return;
   }
@@ -764,17 +778,15 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
       const ignoradas = contarIgnoradas(pacote.pack, retomada.escolhas);
       if (ignoradas > 0) aviso += ` ${ignoradas === 1 ? '1 capa tinha uma cor que não existe mais no modelo e ficou com a cor padrão.' : `${ignoradas} capas tinham cores que não existem mais no modelo e ficaram com a cor padrão.`}`;
       if (retomada.escolhas.length !== estado.capas.length) aviso += ` O PDF tem ${estado.capas.length} capas e o trabalho salvo tinha ${retomada.escolhas.length}.`;
-      const sd = retomada.saidas;
-      caixa('saida-frente').checked = sd.frente;
-      caixa('saida-vt').checked = sd.vt;
-      caixa('saida-sem-canguru').checked = sd.semCanguru;
-      caixa('saida-verso').checked = sd.verso;
-      if (nenhumaMarcada()) caixa('saida-frente').checked = true;
     }
+    aplicarSaidas(retomada?.saidas);
+    await agendaAberta.restaurar(retomada?.aberta);
+    if (nenhumaMarcada()) caixa('saida-frente').checked = true;
+    modoPrevia = 'frente';
     info = novaInfo;
     nomeDoPdf = nome;
     caminhoDoPdf = caminho;
-    trabalhos.guardar({ caminho, nome, estado, info });
+    guardarAtual();
     mostrarNomeDoPdf(nome, estado.capas.length);
     progresso(null);
     mensagem((artes.length === 1 ? '1 capa carregada.' : `${artes.length} capas carregadas.`) + aviso, aviso !== '');
@@ -843,30 +855,60 @@ $('salvo-ok').addEventListener('click', () => {
 
 // ---- rascunho: o trabalho em andamento é gravado em disco a cada mudança ----
 let temporizadorRascunho: number | undefined;
+let rascunhoPendente: Rascunho | undefined;
 let filaRascunho: Promise<void> = Promise.resolve();
 const naFila = (acao: () => Promise<void>) => {
   filaRascunho = filaRascunho.then(acao).catch((e) => console.warn('rascunho', e));
 };
 
-function salvarRascunho(): void {
+function retratoDoRascunho(): Rascunho | undefined {
   if (!estado || !caminhoDoPdf) return;
-  // o retrato é tirado agora (e não quando o temporizador dispara), para não se perder se o usuário voltar ao início antes
-  const r: Rascunho = {
+  return {
     caminho: caminhoDoPdf,
     nome: nomeDoPdf,
     atualizadoEm: new Date().toISOString(),
     selecionada: estado.selecionada,
     saidas: saidasMarcadas(),
+    aberta: agendaAberta.capturar(),
     escolhas: estado.capas.map((c) => ({ ...c.choices })),
     ajustes: estado.capas.map((c) => c.ajuste ?? null),
     ajustesVerso: estado.capas.map((c) => c.ajusteVerso ?? null),
   };
+}
+
+function salvarRascunho(): void {
+  const r = retratoDoRascunho();
+  if (!r) return;
+  if (rascunhoPendente && rascunhoPendente.caminho !== r.caminho) {
+    const anterior = rascunhoPendente;
+    naFila(() => api.salvarRascunho(anterior));
+  }
+  rascunhoPendente = r;
   window.clearTimeout(temporizadorRascunho);
-  temporizadorRascunho = window.setTimeout(() => naFila(() => api.salvarRascunho(r)), 400);
+  temporizadorRascunho = window.setTimeout(() => {
+    rascunhoPendente = undefined;
+    naFila(() => api.salvarRascunho(r));
+  }, 400);
+}
+
+async function salvarAntesDeTrocar(): Promise<void> {
+  const r = retratoDoRascunho();
+  if (!r) return;
+  if (rascunhoPendente?.caminho === r.caminho) {
+    window.clearTimeout(temporizadorRascunho);
+    rascunhoPendente = undefined;
+  }
+  const gravacao = filaRascunho.then(() => api.salvarRascunho(r));
+  // A troca recebe o erro, mas não impede novas tentativas de salvar.
+  filaRascunho = gravacao.catch(() => undefined);
+  await gravacao;
 }
 
 function descartarRascunho(caminho: string): void {
-  window.clearTimeout(temporizadorRascunho);
+  if (rascunhoPendente?.caminho === caminho) {
+    window.clearTimeout(temporizadorRascunho);
+    rascunhoPendente = undefined;
+  }
   naFila(() => api.removerRascunho(caminho));
 }
 
@@ -881,14 +923,17 @@ async function continuarRascunho(r: Rascunho): Promise<void> {
     if (!arquivo) arquivo = await api.escolherPdf();
     if (!arquivo) return;
     if (arquivo.caminho !== r.caminho) descartarRascunho(r.caminho);
-    await abrirPdf(arquivo, { escolhas: r.escolhas, saidas: r.saidas, selecionada: r.selecionada, ...(r.ajustes ? { ajustes: r.ajustes } : {}), ...(r.ajustesVerso ? { ajustesVerso: r.ajustesVerso } : {}) });
+    await abrirPdf(arquivo, { escolhas: r.escolhas, saidas: r.saidas, selecionada: r.selecionada, ...(r.aberta ? { aberta: r.aberta } : {}), ...(r.ajustes ? { ajustes: r.ajustes } : {}), ...(r.ajustesVerso ? { ajustesVerso: r.ajustesVerso } : {}) });
   } catch (e) {
     mensagem(textoDoErro(e), true);
   }
 }
 
 function guardarAtual(): void {
-  if (estado && caminhoDoPdf) trabalhos.guardar({ caminho: caminhoDoPdf, nome: nomeDoPdf, estado, info });
+  if (estado && caminhoDoPdf) trabalhos.guardar({
+    caminho: caminhoDoPdf, nome: nomeDoPdf, estado,
+    info: { capas: info, saidas: saidasMarcadas(), modo: modoPrevia, aberta: agendaAberta.capturar() },
+  });
 }
 
 let desenhoDeAndamento = 0;
@@ -926,7 +971,7 @@ function desenharEmAndamento(): void {
     alvo.replaceChildren();
     for (const t of emMemoria) {
       alvo.append(
-        linhaDe(t.nome, t.estado.capas.length, () => retomar(t.caminho), () => {
+        linhaDe(t.nome, t.estado.capas.length, () => void retomar(t.caminho), () => {
           descartarRascunho(t.caminho);
           trabalhos.remover(t.caminho);
           desenharEmAndamento();
@@ -963,11 +1008,15 @@ function irParaInicio(): void {
   desenharEmAndamento();
 }
 
-function retomar(caminho: string): void {
+async function retomar(caminho: string): Promise<void> {
   const t = trabalhos.buscar(caminho);
   if (!t) return;
   estado = t.estado;
-  info = t.info;
+  info = t.info.capas;
+  definirEstado('carregando');
+  aplicarSaidas(t.info.saidas);
+  await agendaAberta.restaurar(t.info.aberta);
+  modoPrevia = t.info.modo;
   nomeDoPdf = t.nome;
   caminhoDoPdf = t.caminho;
   mostrarNomeDoPdf(t.nome, t.estado.capas.length);
@@ -1002,6 +1051,13 @@ async function iniciar(): Promise<void> {
 const idsDoHistorico = new Map<string, string>();
 /** Quantas imagens já foram gravadas de cada trabalho: o botão Salvar não zera essa conta. */
 const geradasDoTrabalho = new Map<string, number>();
+
+function aplicarSaidas(s?: Saidas): void {
+  caixa('saida-frente').checked = s?.frente ?? true;
+  caixa('saida-vt').checked = s?.vt ?? false;
+  caixa('saida-sem-canguru').checked = s?.semCanguru ?? false;
+  caixa('saida-verso').checked = s?.verso ?? false;
+}
 
 function saidasMarcadas(): Saidas {
   return {
@@ -1145,6 +1201,7 @@ $('ferr-mkp').addEventListener('click', () => mostrarFerramenta('mkp'));
 $('ferr-converte').addEventListener('click', () => mostrarFerramenta('converte'));
 
 function mostrarAba(aba: AbaDoMkp): void {
+  if (abaDoMkp === 'pasta1' && aba !== 'pasta1') rolagemClientes = $('paginas').scrollTop;
   if ((aba === 'pasta1' || aba === 'config' || aba === 'anuncios') && !designer.designer) aba = 'novo';
   abaDoMkp = aba;
   if (ferramentaAtual !== 'mkp') return; // dentro do Converte nada do MKP aparece; a aba fica guardada para a volta
@@ -1172,6 +1229,7 @@ function mostrarAba(aba: AbaDoMkp): void {
     $('badge-cliente').hidden = true;
     void desenharPasta1();
   }
+  desenharFilaCliente();
 }
 $('tab-novo').addEventListener('click', () => mostrarAba('novo'));
 $('tab-historico').addEventListener('click', () => mostrarAba('historico'));
@@ -1349,23 +1407,38 @@ function desenharQualidade(): void {
 
 const ROTULOS_ETAPAS = ['Arte', 'Aprovar', 'Impressão', 'Finalizado'];
 
+function fontesDoMkp(c: Cliente): { doCliente: string[]; doCorel: string[]; artes: string[] } {
+  const doCliente = c.artes.filter((a) => !/^mkp\b/i.test(nomeDoCaminho(a)))
+    .sort((x, y) => Number(/\.pdf$/i.test(x)) - Number(/\.pdf$/i.test(y)));
+  const doCorel = (c.exportacoesCorel ?? []).filter((a) => !doCliente.includes(a));
+  return { doCliente, doCorel, artes: [...doCliente, ...doCorel] };
+}
+
+function podeEditarCliente(c: Cliente): boolean {
+  return c.etapa === 1 && c.situacao !== 'pronta-para-aprovar' && !c.chegando && fontesDoMkp(c).artes.length > 0;
+}
+
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
+  linha.dataset.cliente = c.caminho;
   linha.className = `cliente-linha${c.alteradoDepoisDoEnvio || c.voltou ? ' com-alteracao' : ''}`;
 
-  // 1) nome do cliente em cima (e a pasta de grupo, se houver)
   const cabeca = document.createElement('header');
   cabeca.className = 'cc-cabeca';
-  const nome = document.createElement('h3');
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'cc-expandir';
+  toggle.title = `Mostrar ou ocultar detalhes de ${c.nome}`;
+  const nome = document.createElement('span');
   nome.className = 'nome';
   nome.textContent = c.nome;
   nome.title = c.nome;
-  cabeca.append(nome);
+  toggle.append(nome);
   if (c.grupo) {
     const g = document.createElement('span');
     g.className = 'grupo-chip';
     g.textContent = c.grupo;
-    cabeca.append(g);
+    toggle.append(g);
   }
   const selo = document.createElement('span');
   selo.className = 'selo-situacao';
@@ -1375,9 +1448,42 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   } else {
     selo.textContent = ROTULOS_ETAPAS[c.etapa - 1] ?? '';
   }
-  cabeca.append(selo);
-  linha.append(cabeca);
+  toggle.append(selo);
+  const total = fontesDoMkp(c).artes.length;
+  const qtd = document.createElement('span');
+  qtd.className = 'cc-quantidade';
+  qtd.textContent = `${total} ${total === 1 ? 'arte' : 'artes'}`;
+  toggle.append(qtd);
+  const detalhe = document.createElement('div');
+  detalhe.className = 'cc-detalhes';
+  const expandir = (aberto: boolean): void => {
+    toggle.setAttribute('aria-expanded', String(aberto));
+    detalhe.hidden = !aberto;
+    if (aberto) {
+      clientesExpandidos.add(c.caminho);
+      if (!detalhe.firstChild) detalhe.append(montarDetalhesCliente(c));
+    } else clientesExpandidos.delete(c.caminho);
+  };
+  toggle.addEventListener('click', () => expandir(detalhe.hasAttribute('hidden')));
+  cabeca.append(toggle);
+  if (podeEditarCliente(c)) {
+    const ultimaArte = arquivoPorCliente.get(c.caminho);
+    const rapido = document.createElement('button');
+    rapido.type = 'button';
+    rapido.className = 'primario cc-rapido';
+    rapido.textContent = ultimaArte || c.situacao === 'em-andamento' ? 'Continuar' : 'Fazer MKP';
+    rapido.setAttribute('aria-label', `${rapido.textContent}: ${c.nome}`);
+    rapido.addEventListener('click', () => void abrirTrabalhoCliente(c));
+    cabeca.append(rapido);
+  }
+  linha.append(cabeca, detalhe);
+  expandir(clientesExpandidos.has(c.caminho));
+  return linha;
+}
 
+function montarDetalhesCliente(c: Cliente): HTMLElement {
+  const linha = document.createElement('div');
+  linha.className = 'cc-conteudo';
   // 2) em que etapa está
   const barra = document.createElement('div');
   barra.className = 'etapas';
@@ -1504,11 +1610,7 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   }
   // só oferece fazer o MKP enquanto ele ainda não está pronto; nomes MKP* já são o mockup pronto
   if (c.etapa === 1 && c.situacao !== 'pronta-para-aprovar') {
-    // imagens primeiro (costumam ser a arte do cliente), PDFs depois
-    const doCliente = c.artes.filter((a) => !/^mkp\b/i.test(nomeDoCaminho(a))).sort((x, y) => Number(/\.pdf$/i.test(x)) - Number(/\.pdf$/i.test(y)));
-    // o PDF que o Corel exportou também pode ser a fonte do MKP; fica no fim da lista, com a etiqueta
-    const doCorel = (c.exportacoesCorel ?? []).filter((a) => !doCliente.includes(a));
-    const artes = [...doCliente, ...doCorel];
+    const { doCliente, doCorel, artes } = fontesDoMkp(c);
     if (artes.length > 0) {
       let escolhida = artes[0]!;
       const grupoCorel = grupo('1. Ajustar a arte no molde (Corel)');
@@ -1651,21 +1753,7 @@ function linhaDoCliente(c: Cliente): HTMLElement {
       });
       destino = grupoMkp;
       botao('Fazer MKP', 'primario', 'Abre o arquivo escolhido no gerador de MKP', () => {
-        void (async () => {
-          try {
-            const arquivo = await api.lerPdf(escolhida);
-            if (doCorel.includes(escolhida)) paginaInteiraEm.add(arquivo.caminho);
-            else paginaInteiraEm.delete(arquivo.caminho);
-            if (document.body.dataset.estado === 'pronto') {
-              guardarAtual();
-              irParaInicio();
-            }
-            mostrarAba('novo');
-            await abrirPdf(arquivo);
-          } catch (e) {
-            mensagem(textoDoErro(e), true);
-          }
-        })();
+        void abrirTrabalhoCliente(c, escolhida);
       });
     }
   }
@@ -1739,26 +1827,33 @@ function linhaDoCliente(c: Cliente): HTMLElement {
 
 // Duas atualizações da lista ao mesmo tempo desenhavam os clientes em dobro; só a mais recente pode desenhar.
 let geracaoPasta1 = 0;
+$('paginas').addEventListener('scroll', () => {
+  if (!$('pasta1').hidden) rolagemClientes = $('paginas').scrollTop;
+});
 async function desenharPasta1(): Promise<void> {
   const minha = ++geracaoPasta1;
   const alvo = $('pasta1-lista');
+  const topo = rolagemClientes;
   atualizarCaminhos();
   const avisos = $('pasta1-avisos');
-  avisos.replaceChildren();
-  alvo.replaceChildren();
   const texto = (onde: HTMLElement, t: string) => {
     const p = document.createElement('p');
     p.className = 'historico-vazio';
     p.textContent = t;
     onde.append(p);
   };
-  if (!designer.pasta1) return texto(alvo, 'Abra a aba Configuração e escolha a Pasta 1 para ver os clientes.');
+  if (!designer.pasta1) {
+    avisos.replaceChildren();
+    alvo.replaceChildren();
+    return texto(alvo, 'Abra a aba Configuração e escolha a Pasta 1 para ver os clientes.');
+  }
   let resultado: Awaited<ReturnType<MockupApi['clientesListar']>>;
   try {
     resultado = await api.clientesListar();
   } catch (e) {
     if (minha !== geracaoPasta1) return;
-    return texto(alvo, textoDoErro(e));
+    avisos.replaceChildren();
+    return texto(avisos, textoDoErro(e));
   }
   if (minha !== geracaoPasta1) return;
   alvo.replaceChildren();
@@ -1766,6 +1861,15 @@ async function desenharPasta1(): Promise<void> {
   for (const a of resultado.avisos) texto(avisos, a);
   ultimaLista = resultado.clientes;
   desenharListaPasta1();
+  if ($('pasta1').hidden) return;
+  $('paginas').scrollTop = topo;
+  if (focarClienteNaLista) {
+    const linha = Array.from(alvo.querySelectorAll<HTMLElement>('.cliente-linha'))
+      .find((el) => el.dataset.cliente === focarClienteNaLista);
+    focarClienteNaLista = undefined;
+    linha?.scrollIntoView({ block: 'nearest' });
+    linha?.querySelector<HTMLElement>('.cc-select, .cc-expandir')?.focus({ preventScroll: true });
+  }
 }
 
 type FiltroSituacao = 'todos' | 'arte-a-fazer' | 'em-andamento' | 'pronta-para-aprovar';
@@ -1790,6 +1894,127 @@ function animarNumero(chave: string, el: HTMLElement, para: number): void {
     if (f < 1) requestAnimationFrame(passo);
   };
   requestAnimationFrame(passo);
+}
+
+function passaFiltroCliente(c: Cliente): boolean {
+  const termo = semAcentoR($<HTMLInputElement>('filtro-nome').value.trim());
+  return (!termo || semAcentoR(`${c.grupo ?? ''} ${c.nome}`).includes(termo))
+    && (c.etapa !== 1 || filtroSituacao === 'todos' || c.situacao === filtroSituacao);
+}
+
+function ordenarClientes(x: Cliente, y: Cliente): number {
+  return (x.etapa === 1 && y.etapa === 1
+    ? (ORDEM_SITUACAO[x.situacao] ?? 9) - (ORDEM_SITUACAO[y.situacao] ?? 9) : 0)
+    || x.nome.localeCompare(y.nome, 'pt-BR');
+}
+
+function filaDosClientes(): Cliente[] {
+  return ultimaLista.filter((c) => podeEditarCliente(c) && passaFiltroCliente(c)).sort(ordenarClientes);
+}
+
+function clienteAtual(): Cliente | undefined {
+  const caminho = clientePorArquivo.get(caminhoDoPdf);
+  return caminho ? ultimaLista.find((c) => c.caminho === caminho) : undefined;
+}
+
+function desenharFilaCliente(): void {
+  const atual = clienteAtual();
+  const visivel = !!atual && designer.designer && $('paginas').hidden
+    && ferramentaAtual === 'mkp' && document.body.dataset.estado === 'pronto';
+  $('navegacao-cliente').hidden = !visivel;
+  const fila = $('fila-editor');
+  fila.hidden = !(visivel && filaAberta);
+  document.querySelector('.area')?.classList.toggle('com-fila', !fila.hidden);
+  if (!atual || !visivel) return;
+  const clientes = filaDosClientes();
+  const vizinhos = vizinhosDaFila(clientes, atual.caminho);
+  const bloqueado = trocandoCliente || exportando;
+  $<HTMLButtonElement>('cliente-anterior').disabled = bloqueado || !vizinhos.anterior;
+  $<HTMLButtonElement>('cliente-proximo').disabled = bloqueado || !vizinhos.proximo;
+  $('fila-toggle').setAttribute('aria-expanded', String(!fila.hidden));
+  $('cliente-em-edicao').textContent = atual.grupo ? `${atual.nome} · ${atual.grupo}` : atual.nome;
+  if (fila.hidden) return;
+  const itens = $('fila-itens');
+  const topo = fila.scrollTop;
+  $('fila-contexto').textContent = clientes.length === 0
+    ? 'Nenhum trabalho editável com o filtro atual.'
+    : `${clientes.length} ${clientes.length === 1 ? 'trabalho na fila' : 'trabalhos na fila'}`;
+  itens.replaceChildren();
+  for (const c of clientes) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'fila-item';
+    b.textContent = c.grupo ? `${c.nome} · ${c.grupo}` : c.nome;
+    b.title = b.textContent;
+    b.disabled = bloqueado;
+    if (c.caminho === atual.caminho) b.setAttribute('aria-current', 'true');
+    b.addEventListener('click', () => void abrirTrabalhoCliente(c));
+    itens.append(b);
+  }
+  fila.scrollTop = topo;
+}
+
+async function abrirTrabalhoCliente(c: Cliente, caminho?: string): Promise<void> {
+  if (trocandoCliente || exportando || !podeEditarCliente(c)
+    || document.body.dataset.estado === 'carregando' || !pacote) return;
+  trocandoCliente = true;
+  for (const id of ['painel', 'lista', 'abas']) $(id).inert = true;
+  const anterior = caminhoDoPdf;
+  const naLista = !$('pasta1').hidden;
+  if (naLista) rolagemClientes = $('paginas').scrollTop;
+  guardarAtual();
+  try {
+    const { artes, doCorel } = fontesDoMkp(c);
+    const conhecida = arquivoPorCliente.get(c.caminho);
+    const rascunhos = await api.listarRascunhos();
+    const rascunhoDoCliente = rascunhos.find((r) => artes.includes(r.caminho));
+    const destino = caminho ?? (conhecida && artes.includes(conhecida) ? conhecida : rascunhoDoCliente?.caminho)
+      ?? (artes.length === 1 ? artes[0] : undefined);
+    if (!destino) {
+      // Mais de uma arte e nenhuma foi escolhida: não abrir uma arbitrariamente.
+      clientesExpandidos.add(c.caminho);
+      focarClienteNaLista = c.caminho;
+      mostrarAba('pasta1');
+      return;
+    }
+    if (anterior !== destino) {
+      await salvarAntesDeTrocar();
+      const arquivo = await api.lerPdf(destino);
+      if (doCorel.includes(destino)) paginaInteiraEm.add(arquivo.caminho);
+      else paginaInteiraEm.delete(arquivo.caminho);
+      const r = rascunhos.find((r) => r.caminho === destino);
+      mostrarAba('novo');
+      await abrirPdf(arquivo, !trabalhos.buscar(destino) && r ? r : undefined);
+      if (document.body.dataset.estado !== 'pronto' || caminhoDoPdf !== destino) {
+        const erro = $('mensagem').textContent || 'Não consegui abrir a arte.';
+        if (anterior && trabalhos.buscar(anterior)) await retomar(anterior);
+        if (naLista) mostrarAba('pasta1');
+        mensagem(erro, true);
+        return;
+      }
+    } else mostrarAba('novo');
+    clientePorArquivo.set(destino, c.caminho);
+    arquivoPorCliente.set(c.caminho, destino);
+  } catch (e) {
+    mensagem(e instanceof Error ? e.message : String(e), true);
+  } finally {
+    trocandoCliente = false;
+    for (const id of ['painel', 'lista', 'abas']) $(id).inert = false;
+    desenharFilaCliente();
+  }
+}
+
+$('fila-toggle').addEventListener('click', () => {
+  filaAberta = !filaAberta;
+  desenharFilaCliente();
+});
+$('fila-ver-clientes').addEventListener('click', () => mostrarAba('pasta1'));
+for (const [id, direcao] of [['cliente-anterior', 'anterior'], ['cliente-proximo', 'proximo']] as const) {
+  $(id).addEventListener('click', () => {
+    const atual = clienteAtual();
+    const alvo = atual && vizinhosDaFila(filaDosClientes(), atual.caminho)[direcao];
+    if (alvo) void abrirTrabalhoCliente(alvo);
+  });
 }
 
 function desenharListaPasta1(): void {
@@ -1826,9 +2051,6 @@ function desenharListaPasta1(): void {
     });
     chips.append(b);
   }
-  const termo = semAcentoR($<HTMLInputElement>('filtro-nome').value.trim());
-  const passa = (c: Cliente) =>
-    (!termo || semAcentoR(`${c.grupo ?? ''} ${c.nome}`).includes(termo)) && (c.etapa !== 1 || filtroSituacao === 'todos' || c.situacao === filtroSituacao);
   // painel de números no topo
   const resumo = document.createElement('div');
   resumo.className = 'resumo';
@@ -1855,8 +2077,8 @@ function desenharListaPasta1(): void {
   let mostrou = 0;
   for (const etapa of [1, 2, 3] as const) {
     const doGrupo = ultimaLista
-      .filter((c) => c.etapa === etapa && passa(c))
-      .sort((x, y) => (etapa === 1 ? (ORDEM_SITUACAO[x.situacao] ?? 9) - (ORDEM_SITUACAO[y.situacao] ?? 9) : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
+      .filter((c) => c.etapa === etapa && passaFiltroCliente(c))
+      .sort(ordenarClientes);
     if (doGrupo.length === 0) continue;
     mostrou += doGrupo.length;
     const secao = document.createElement('section');
@@ -1884,6 +2106,7 @@ function desenharListaPasta1(): void {
     secao.append(t, grade);
     alvo.append(secao);
   }
+  desenharFilaCliente();
   if (mostrou === 0) {
     const p = document.createElement('p');
     p.className = 'historico-vazio';
@@ -2109,6 +2332,7 @@ $('zona').addEventListener('keydown', (e) => {
   }
 });
 $('voltar').addEventListener('click', () => {
+  if (trocandoCliente || exportando) return;
   guardarAtual();
   mensagem('');
   irParaInicio();
@@ -2133,6 +2357,7 @@ const caixa = (id: string) => $<HTMLInputElement>(id);
 // Sempre fica ao menos uma imagem marcada: desmarcar a última não faz nada.
 const IDS_SAIDAS = ['saida-frente', 'saida-vt', 'saida-sem-canguru', 'saida-verso', 'saida-aberta'];
 const nenhumaMarcada = () => IDS_SAIDAS.every((id) => !caixa(id).checked);
+caixa('saida-aberta').addEventListener('aberta-alterada', salvarRascunho);
 for (const id of IDS_SAIDAS) {
   caixa(id).addEventListener('change', () => {
     if (nenhumaMarcada()) {
@@ -2154,14 +2379,14 @@ for (const id of IDS_SAIDAS) {
 
 // Salvar: guarda o trabalho no Histórico (cores e ajustes), sem gerar imagem nem criar a pasta MKP.
 $('salvar-app').addEventListener('click', async () => {
-  if (!estado) return;
+  if (!estado || trocandoCliente || exportando) return;
   guardarAtual();
   await registrarNoHistorico(0);
   mensagem('Trabalho salvo no app. Você encontra ele na aba Histórico.');
 });
 
 $('exportar').addEventListener('click', async () => {
-  if (!estado || !pacote) return;
+  if (!estado || !pacote || trocandoCliente || exportando) return;
   const botao = $<HTMLButtonElement>('exportar');
   if (agendaAberta.marcada()) {
     // avisa antes de criar a pasta MKP: sem o PDF do miolo a agenda aberta não sai
@@ -2171,6 +2396,9 @@ $('exportar').addEventListener('click', async () => {
       return;
     }
   }
+  exportando = true;
+  botao.disabled = true;
+  desenharFilaCliente();
   try {
     const pasta = await api.prepararMkp(caminhoDoPdf);
     const variantes = [
@@ -2244,7 +2472,9 @@ $('exportar').addEventListener('click', async () => {
     progresso(null);
     mensagem(`Não consegui salvar os mockups. ${e instanceof Error ? e.message : String(e)}`, true);
   } finally {
+    exportando = false;
     botao.disabled = false;
+    desenharFilaCliente();
   }
 });
 

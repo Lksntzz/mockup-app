@@ -11,6 +11,11 @@ const ok: Rascunho = {
 
 describe('rascunhoValido', () => {
   test('aceita um rascunho completo', () => expect(rascunhoValido(ok)).toBe(true));
+  test('aceita as opções salvas de miolo sem exigir o campo nos rascunhos antigos', () => {
+    const aberta = { marcada: true, caminho: 'miolo.pdf', pagina: '2', titulo: 'Minha agenda', seta: false };
+    expect(rascunhoValido({ ...ok, aberta })).toBe(true);
+    expect(rascunhoValido({ ...ok, aberta: { ...aberta, caminho: 42 } })).toBe(false);
+  });
   test('recusa o que está incompleto ou com tipo errado', () => {
     expect(rascunhoValido(null)).toBe(false);
     expect(rascunhoValido({ ...ok, caminho: 1 })).toBe(false);

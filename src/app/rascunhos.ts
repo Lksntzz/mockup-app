@@ -1,3 +1,4 @@
+import type { EstadoAgendaAberta } from './aberta';
 import type { Choices } from '../engine/types';
 import type { Saidas } from './historico';
 
@@ -11,6 +12,7 @@ export interface Rascunho {
   /** Índice da capa selecionada. */
   selecionada: number;
   saidas: Saidas;
+  aberta?: EstadoAgendaAberta;
   escolhas: Choices[];
   /** Zoom e posição da arte de cada capa (null = sem ajuste). Rascunhos antigos não têm. */
   ajustes?: ({ zoom?: number; x?: number; y?: number } | null)[];
@@ -22,7 +24,11 @@ export function rascunhoValido(x: unknown): x is Rascunho {
   if (!x || typeof x !== 'object') return false;
   const e = x as Record<string, unknown>;
   const s = e.saidas as Record<string, unknown> | undefined;
+  const a = e.aberta as Partial<EstadoAgendaAberta> | undefined;
   return (
+    (a === undefined || (!!a && typeof a.marcada === 'boolean' && typeof a.pagina === 'string'
+      && typeof a.titulo === 'string' && typeof a.seta === 'boolean'
+      && (a.caminho === undefined || typeof a.caminho === 'string'))) &&
     typeof e.caminho === 'string' &&
     typeof e.nome === 'string' &&
     typeof e.atualizadoEm === 'string' &&

@@ -1,4 +1,4 @@
-import { paginaDuplaValida, paginaPadraoDoMiolo, tituloLimpo, TITULO_PADRAO } from '../app/aberta';
+import { paginaDuplaValida, paginaPadraoDoMiolo, tituloLimpo, TITULO_PADRAO, type EstadoAgendaAberta } from '../app/aberta';
 import { imagemDaAgendaAberta } from '../app/aberta-imagem';
 import type { Pack, Raster } from '../engine/types';
 import { openPdf, type PdfDocument } from '../pdf/reader';
@@ -21,6 +21,8 @@ interface Deps {
 }
 
 export interface AgendaAbertaNaTela {
+  capturar(): EstadoAgendaAberta;
+  restaurar(estado?: EstadoAgendaAberta): Promise<void>;
   /** A caixa "Agenda aberta" está marcada. */
   marcada(): boolean;
   /** Por que ainda não dá para gerar (ex.: falta escolher o PDF do miolo); null quando está tudo pronto. */
@@ -53,14 +55,46 @@ export function iniciarAgendaAberta(deps: Deps): AgendaAbertaNaTela {
       if (!arquivo) return;
       const doc: PdfDocument = await openPdf(arquivo.bytes);
       miolo = { arquivo, paginas: doc.pageCount };
+      await doc.close();
       rotuloDoArquivo.textContent = `${arquivo.nome} (${doc.pageCount} ${doc.pageCount === 1 ? 'página' : 'páginas'})`;
       campoPagina.value = String(paginaPadraoDoMiolo(doc.pageCount));
       campoPagina.max = String(doc.pageCount);
       deps.mensagem('');
+      caixa.dispatchEvent(new Event('aberta-alterada'));
     } catch (e) {
       deps.mensagem(deps.textoDoErro(e), true);
     }
   });
+
+  const capturar = (): EstadoAgendaAberta => ({
+    marcada: caixa.checked, ...(miolo ? { caminho: miolo.arquivo.caminho } : {}),
+    pagina: campoPagina.value, titulo: campoTitulo.value, seta: caixaSeta.checked,
+  });
+  const restaurar = async (estado?: EstadoAgendaAberta): Promise<void> => {
+    const anterior = miolo;
+    miolo = null;
+    caixa.checked = estado?.marcada ?? false;
+    campoTitulo.value = estado?.titulo ?? TITULO_PADRAO;
+    caixaSeta.checked = estado?.seta ?? true;
+    campoPagina.value = estado?.pagina ?? '2';
+    campoPagina.removeAttribute('max');
+    rotuloDoArquivo.textContent = 'Nenhum PDF escolhido';
+    mostrarOpcoes();
+    if (!estado?.caminho) return;
+    try {
+      if (anterior?.arquivo.caminho === estado.caminho) miolo = anterior;
+      else {
+        const arquivo = await deps.api.lerPdf(estado.caminho);
+        const doc = await openPdf(arquivo.bytes);
+        miolo = { arquivo, paginas: doc.pageCount };
+        await doc.close();
+      }
+      rotuloDoArquivo.textContent = `${miolo.arquivo.nome} (${miolo.paginas} pág.)`;
+      campoPagina.max = String(miolo.paginas);
+    } catch {
+      rotuloDoArquivo.textContent = 'Miolo não encontrado. Escolha o PDF novamente.';
+    }
+  };
 
   const faltando = (): string | null => {
     if (!miolo) return 'Escolha o PDF do miolo para a agenda aberta.';
@@ -106,9 +140,12 @@ export function iniciarAgendaAberta(deps: Deps): AgendaAbertaNaTela {
       botaoPrevia.disabled = false;
     }
   });
+  for (const campo of [campoPagina, campoTitulo, caixaSeta]) {
+    campo.addEventListener('input', () => caixa.dispatchEvent(new Event('aberta-alterada')));
+  }
   $('aberta-fechar').addEventListener('click', () => {
     tela.hidden = true;
   });
 
-  return { marcada: () => caixa.checked, faltando, gerar };
+  return { marcada: () => caixa.checked, faltando, gerar, capturar, restaurar };
 }
