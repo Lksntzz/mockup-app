@@ -1,3 +1,4 @@
+import { painelPreviaCliente } from './previa-cliente';
 import type { ResultadoMover } from '../main/pasta-fluxo';
 import { vizinhosDaFila } from '../app/fila-clientes';
 import type { EstadoAgendaAberta } from '../app/aberta';
@@ -1555,6 +1556,7 @@ function linhaDoCliente(c: Cliente): HTMLElement {
 function montarDetalhesCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('div');
   linha.className = 'cc-conteudo';
+  if (c.etapa <= 3) linha.append(painelPreviaCliente(api, c));
   // 2) em que etapa está
   const barra = document.createElement('div');
   barra.className = 'etapas';

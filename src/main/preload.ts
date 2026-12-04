@@ -69,6 +69,9 @@ contextBridge.exposeInMainWorld('mockupApi', {
   iniciarComWindowsEstado: () => ipcRenderer.invoke('iniciar-windows-estado'),
   iniciarComWindows: (ligado: boolean) => ipcRenderer.invoke('iniciar-windows-definir', ligado),
   abrirArquivoCliente: (caminho: string) => ipcRenderer.invoke('abrir-arquivo-cliente', caminho),
+  clientePreviaListar: (caminho: string) => ipcRenderer.invoke('cliente-previa-listar', caminho),
+  clientePreviaImagem: (caminho: string, nome: string, tamanho: 'miniatura' | 'ampliada') =>
+    ipcRenderer.invoke('cliente-previa-imagem', caminho, nome, tamanho),
   clientesListar: () => ipcRenderer.invoke('clientes-listar'),
   clientesBuscar: (termo: string) => ipcRenderer.invoke('clientes-buscar', termo),
   aoArteParaFazer: (cb: (nomes: string[]) => void) => ipcRenderer.on('arte-para-fazer', (_e, nomes: string[]) => cb(nomes)),

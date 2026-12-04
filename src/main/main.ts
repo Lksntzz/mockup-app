@@ -75,6 +75,7 @@ import { colocarEanNoCorel, concluirPendente, listarPendentes as listarAnunciosP
 import { criarPortaoDePin } from "./pin";
 import { acharPastasDoFluxo } from "./achar-pastas";
 import { arquivoAbrivel } from "./abrir-arquivo";
+import { lerImagemDaPrevia, listarPreviaCliente } from "./previa-cliente";
 import {
   achouArquivoNovo,
   lerResultadoDoMolde,
@@ -771,6 +772,24 @@ ipcMain.handle("anuncios-abrir-pasta", async (_e, caminho: unknown) => {
   }
   const erro = await shell.openPath(caminho);
   return erro ? { ok: false as const, motivo: `O Windows não conseguiu abrir a pasta: ${erro}` } : { ok: true as const };
+});
+ipcMain.handle("cliente-previa-listar", async (_e, caminho: unknown) => {
+  const c = await exigirDesigner();
+  if (typeof caminho !== "string") throw new Error("Pasta inválida.");
+  return listarPreviaCliente([c.pasta1, c.pasta2, c.pasta3], caminho);
+});
+ipcMain.handle("cliente-previa-imagem", async (_e, caminho: unknown, nome: unknown, tamanho: unknown) => {
+  const c = await exigirDesigner();
+  if (typeof caminho !== "string" || typeof nome !== "string" || (tamanho !== "miniatura" && tamanho !== "ampliada")) {
+    throw new Error("Pedido de prévia inválido.");
+  }
+  const bytes = await lerImagemDaPrevia([c.pasta1, c.pasta2, c.pasta3], caminho, nome);
+  const imagem = nativeImage.createFromBuffer(bytes);
+  if (imagem.isEmpty()) throw new Error("Não consegui ler a imagem.");
+  const max = tamanho === "miniatura" ? 240 : 2000;
+  const { width, height } = imagem.getSize();
+  const ajustada = Math.max(width, height) <= max ? imagem : imagem.resize(width >= height ? { width: max } : { height: max });
+  return new Uint8Array(ajustada.toPNG());
 });
 ipcMain.handle("clientes-listar", async () => {
   const c = await exigirDesigner();

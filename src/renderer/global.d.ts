@@ -1,3 +1,4 @@
+import type { ArquivosDaPreviaCliente } from '../main/previa-cliente';
 import type { EntradaHistorico } from '../app/historico';
 import type { Rascunho } from '../app/rascunhos';
 import type { ConfigDesigner } from '../main/config-designer';
@@ -90,6 +91,8 @@ export interface MockupApi {
   iniciarComWindowsEstado(): Promise<boolean>;
   iniciarComWindows(ligado: boolean): Promise<boolean>;
   abrirArquivoCliente(caminho: string): Promise<{ ok: true } | { ok: false; motivo: string }>;
+  clientePreviaListar(caminho: string): Promise<ArquivosDaPreviaCliente>;
+  clientePreviaImagem(caminho: string, nome: string, tamanho: 'miniatura' | 'ampliada'): Promise<Uint8Array>;
   clientesListar(): Promise<{ clientes: Cliente[]; avisos: string[] }>;
   clientesBuscar(termo: string): Promise<Cliente[]>;
   aoArteParaFazer(cb: (nomes: string[]) => void): void;

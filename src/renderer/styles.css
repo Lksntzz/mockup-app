@@ -612,3 +612,22 @@ body.arrastando .cv-soltar { border-color: var(--acento); background: var(--acen
   .cc-expandir .grupo-chip, .cc-quantidade { display: none; }
   .nav-cliente strong { display: none; }
 }
+
+/* Conferência sob demanda dentro da linha expandida do cliente. */
+.cliente-previa { padding: 10px; border: 1px solid var(--borda); border-radius: 6px; display: grid; gap: 8px; min-width: 0; }
+.cliente-previa h4 { margin: 0; font-size: 14px; }
+.cliente-previa p { margin: 0; }
+.cliente-previa-arquivos { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; font-size: 13px; overflow-wrap: anywhere; }
+.cliente-previa-ausente { color: #b42318; font-weight: 650; }
+.cliente-previa-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 145px)); gap: 8px; }
+button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px; text-align: left; }
+.cliente-previa-thumb { display: grid; place-items: center; text-align: center; aspect-ratio: 1; overflow: hidden; background: #fff; color: #475467; font-size: 11px; }
+.cliente-previa-thumb img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.cliente-previa-nome { overflow-wrap: anywhere; font-size: 11px; line-height: 1.25; }
+.cliente-previa > button { justify-self: start; }
+.cliente-previa-janela { width: min(94vw, 960px); max-height: 90vh; padding: 14px; border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie); color: var(--texto); }
+.cliente-previa-janela::backdrop { background: #101828b8; }
+.cliente-previa-janela header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 10px; }
+.cliente-previa-janela h2 { font-size: 15px; overflow-wrap: anywhere; margin: 0; }
+#cliente-previa-area { display: grid; place-items: center; }
+#cliente-previa-area img { display: block; max-width: 100%; max-height: 72vh; object-fit: contain; }
