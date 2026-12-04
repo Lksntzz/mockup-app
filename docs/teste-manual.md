@@ -34,7 +34,7 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
    - **Resultado esperado:** abre uma janela com título "Mockup da Agenda" e uma área vazia pedindo para abrir um PDF. Nenhuma tela de erro.
 
 ### 3. Abrir o `CAPAS.pdf`
-1. Na abertura, confira o mockup de exemplo no centro. Sem abrir nenhum arquivo, escolha cores em **Acabamento**, mova a arte arrastando e ajuste o zoom com a roda. Clique em **Salvar ajustes como padrão** se quiser usar esses ajustes nas novas artes. **Salvar** e **Finalizar** ficam desativados até carregar uma arte. Clique em **Carregar arte** no topo (ou arraste o `CAPAS.pdf` para a janela). Depois da importação, o botão vira **Trocar arte**. Cancele a escolha e confirme que a arte aberta não se alterou; escolha outro arquivo e confirme que pode voltar ao rascunho anterior pela lista **Em andamento** ou escolhendo-o novamente.
+1. Na abertura, confira o mockup de exemplo no centro. Sem abrir nenhum arquivo, abra uma paleta em **Acabamento** e confira que só uma fica aberta. Mova a arte arrastando, use **−/+** ou a roda para ajustar o zoom e use **Centralizar** para alinhar sem mudar o zoom. Clique em **Salvar ajustes como padrão** se quiser usar esses ajustes nas novas artes. **Salvar** e **Finalizar** ficam desativados até carregar uma arte. Clique em **Carregar arte** no topo (ou arraste o `CAPAS.pdf` para a janela). Depois da importação, o botão vira **Trocar arte**. Cancele a escolha e confirme que a arte aberta não se alterou; escolha outro arquivo e confirme que pode voltar ao rascunho anterior pela lista **Em andamento** ou escolhendo-o novamente.
    - **Resultado esperado:** uma barra de progresso rápida e a mensagem **"5 capas carregadas."** A lista à esquerda mostra **5 capas** (as páginas 1, 3, 5, 7 e 9 do PDF — as páginas pares, que são o verso, não aparecem) e a prévia grande mostra a agenda com a arte da capa 1.
 
 ### 4. Cores diferentes em 2 capas
@@ -70,6 +70,10 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 ### 8. Arquivo que não é PDF
 1. Clique em **Abrir PDF** e escolha um arquivo `.txt` ou uma imagem (ou arraste um para a janela).
    - **Resultado esperado:** mensagem em vermelho **"Esse arquivo não é um PDF."**. As 5 capas continuam na tela; o app não fecha.
+
+### Atualizar a arte sem refazer a edição
+1. Com uma arte carregada e já ajustada, clique em **Atualizar arte**. Escolha **Recarregar o mesmo arquivo** depois de salvar uma alteração na arte original. Confira a nova imagem com as cores, o zoom e a posição anteriores.
+2. Use **Escolher outro arquivo**. Confira o arquivo novo com os mesmos ajustes e valide que o original segue em **Em andamento**. Se a nova arte tiver uma capa só, ela recebe os ajustes da capa selecionada. Cancelar, escolher arquivo inválido ou selecionar outro rascunho existente não altera a edição aberta.
 
 ### 9. Fechar e reabrir
 1. Feche o app e abra de novo pelo atalho.

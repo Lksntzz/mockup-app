@@ -1,3 +1,4 @@
+import { ajustesDaArteSubstituta } from '../app/substituir-arte';
 import { aplicarPadraoInicial, capturarPadraoInicial, escolhasIniciais, CHAVE_PADRAO_INICIAL, lerPadraoInicial, type PadraoInicial } from '../app/padrao-inicial';
 import { desenharModelo } from './modelo-inicial';
 import { painelPreviaCliente } from './previa-cliente';
@@ -29,7 +30,7 @@ async function lerPaginasDosPdfs(caminhos: string[]): Promise<void> {
 import { compose, isAvailable } from '../engine/compose';
 import { pacoteDeRascunho } from '../engine/rascunho';
 import { arrastarCanto, arrastarCorpo, cantoPerto, cantosDoAjuste, criarMapa, pontoDentro, zoomDaRoda } from '../app/guia';
-import { AJUSTE_NULO, ajusteValido } from '../engine/ajuste';
+import { AJUSTE_NULO, ajusteValido, ZOOM_MAX, ZOOM_MIN } from '../engine/ajuste';
 import { exportAll, type ExportCapa, type ExportExtra } from '../export/exporter';
 import type { Accessory, Choices, Pack, Raster } from '../engine/types';
 import { cropMargins, cropToBox, widthForArt } from '../pdf/crop';
@@ -73,6 +74,7 @@ interface InfoDaCapa {
 let pacote: { pack: Pack; layers: Map<string, Raster> } | null = null;
 let estado: AppState | null = null;
 let modoPrevia: Modo = 'frente';
+let paletaAberta: Accessory | null = null;
 let info: InfoDaCapa[] = [];
 let padraoInicial: PadraoInicial | undefined;
 try { padraoInicial = lerPadraoInicial(localStorage.getItem(CHAVE_PADRAO_INICIAL)); } catch { /* sem armazenamento */ }
@@ -160,8 +162,9 @@ function atualizarControlesDoGerador(): void {
   const carregar = $<HTMLButtonElement>('carregar-arte');
   carregar.disabled = ocupado || (e !== 'vazio' && !pronto);
   carregar.textContent = caminhoDoPdf ? 'Trocar arte' : 'Carregar arte';
-  for (const id of ['voltar', 'salvar-app', 'exportar']) $<HTMLButtonElement>(id).disabled = ocupado || !pronto;
+  for (const id of ['voltar', 'atualizar-arte', 'salvar-app', 'exportar']) $<HTMLButtonElement>(id).disabled = ocupado || !pronto;
   for (const id of ['palco', 'coluna-capas', 'painel-conteudo']) $(id).inert = ocupado || e === 'carregando';
+  atualizarControlesDePosicao();
 }
 
 function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto'): void {
@@ -177,6 +180,7 @@ function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto
   $('selo-exemplo').hidden = pronto;
   $('painel-inicial').hidden = e !== 'vazio';
   $('painel-acabamento').hidden = !pronto && e !== 'vazio';
+  $('painel-posicao').hidden = !pronto && e !== 'vazio';
   $('salvar-padrao-inicial').hidden = !pronto && e !== 'vazio';
   $('painel-trabalho').hidden = !pronto;
   $('titulo-capa').hidden = !pronto;
@@ -184,6 +188,7 @@ function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto
   $('capas-vazias').hidden = pronto;
   if (e !== 'vazio') $('em-andamento').hidden = true;
   $('voltar').hidden = !pronto;
+  $('atualizar-arte').hidden = !pronto;
   $('abas').hidden = !pronto;
   $('dica-previa').textContent = pronto
     ? 'Arraste na prévia para posicionar a arte. Use os cantos ou a roda do mouse para ajustar o zoom.'
@@ -209,6 +214,7 @@ function atualizarModeloInicial(): void {
     canvas.hidden = false;
     status.hidden = true;
     if (mouseNaPrevia) desenharGuia();
+    atualizarControlesDePosicao();
   } catch (e) {
     ultimaPreviaModelo = null;
     canvas.hidden = true;
@@ -412,12 +418,32 @@ function desenharGuia(): void {
   }
   ctx.restore();
 }
+function atualizarControlesDePosicao(): void {
+  const ativo = guiaAtiva();
+  const a = ajusteAtual();
+  $('zoom-atual').textContent = ativo ? `${Math.round(a.zoom * 100)}%` : '–';
+  $<HTMLButtonElement>('zoom-menos').disabled = !ativo || a.zoom <= ZOOM_MIN;
+  $<HTMLButtonElement>('zoom-mais').disabled = !ativo || a.zoom >= ZOOM_MAX;
+  $<HTMLButtonElement>('centralizar-arte').disabled = !ativo;
+  $('painel-posicao').title = !ativo && document.body.dataset.estado === 'pronto'
+    ? 'Mostre Frente ou Verso para editar a posição.' : '';
+}
+
+for (const [id, passo] of [['zoom-menos', -10], ['zoom-mais', 10]] as const) {
+  $(id).addEventListener('click', () => {
+    const a = ajusteAtual();
+    aplicarAjusteDaGuia(ajusteValido({ ...a, zoom: (Math.round(a.zoom * 100) + passo) / 100 }));
+  });
+}
+$('centralizar-arte').addEventListener('click', () => aplicarAjusteDaGuia({ ...ajusteAtual(), x: 0, y: 0 }));
+
 function aplicarAjusteDaGuia(novo: import('../engine/ajuste').Ajuste): void {
   if (!guiaAtiva()) return;
   if (editandoModelo()) {
     const modelo = modeloAtual();
     if (!modelo) return;
     modeloEditado = { ...modelo, frente: ajusteValido(novo) };
+    atualizarControlesDePosicao();
     pedirPreviaModelo();
     return;
   }
@@ -545,6 +571,7 @@ const agendador = createPreviewScheduler(
     ultimaPrevia = resultado;
     pintar($<HTMLCanvasElement>('previa'), resultado, rascunhos.has(resultado) ? 2 : 1);
     if (mouseNaPrevia || arrasto) desenharGuia();
+    atualizarControlesDePosicao();
     document.body.dataset.previa = String(++contadorDePrevias);
   },
   (e) => mensagem(`Erro ao montar a prévia: ${e instanceof Error ? e.message : String(e)}`, true),
@@ -555,6 +582,7 @@ function pedirPrevia(rascunho = false): void {
   const capa = estado.capas[estado.selecionada];
   if (!capa) return;
   atualizarAbas();
+  atualizarControlesDePosicao();
   agendador.request({ capa: estado.selecionada, choices: { ...capa.choices }, modo: modoPrevia, ...(rascunho && (modoPrevia === 'frente' || modoPrevia === 'verso') ? { rascunho: true } : {}) });
 }
 
@@ -616,10 +644,34 @@ function desenharPainel(): void {
   for (const acc of ACESSORIOS) {
     const bloco = document.createElement('div');
     bloco.className = 'grupo';
-    const titulo = document.createElement('h3');
+    const atual = pacote.pack.options[acc].find((o) => o.id === cores[acc]);
+    const cabeca = document.createElement('button');
+    cabeca.type = 'button';
+    cabeca.className = 'grupo-cabeca';
+    cabeca.id = `paleta-${acc}`;
+    cabeca.setAttribute('aria-controls', `cores-${acc}`);
+    cabeca.setAttribute('aria-expanded', String(paletaAberta === acc));
+    const titulo = document.createElement('span');
     titulo.textContent = NOMES[acc];
+    const valor = document.createElement('span');
+    valor.className = 'grupo-valor';
+    const amostra = document.createElement('span');
+    amostra.setAttribute('aria-hidden', 'true');
+    amostra.className = atual?.id === 'nenhum' ? 'amostra-cor nenhum' : 'amostra-cor';
+    amostra.style.background = atual?.swatch ?? '';
+    valor.append(amostra, atual?.label ?? '');
+    cabeca.append(titulo, valor);
     const bolinhas = document.createElement('div');
     bolinhas.className = 'bolinhas';
+    bolinhas.id = `cores-${acc}`;
+    bolinhas.hidden = paletaAberta !== acc;
+    bolinhas.setAttribute('role', 'group');
+    bolinhas.setAttribute('aria-label', `Cores de ${NOMES[acc]}`);
+    cabeca.addEventListener('click', () => {
+      paletaAberta = paletaAberta === acc ? null : acc;
+      desenharPainel();
+      $(cabeca.id).focus({ preventScroll: true });
+    });
     for (const opcao of pacote.pack.options[acc]) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -630,6 +682,7 @@ function desenharPainel(): void {
       b.setAttribute('aria-pressed', String(cores[acc] === opcao.id));
       b.dataset.acc = acc;
       b.dataset.id = opcao.id;
+      b.id = `cor-${acc}-${opcao.id}`;
       b.disabled = !isAvailable(pacote.pack, { ...cores, [acc]: opcao.id });
       if (b.disabled) b.title = `${opcao.label}: não combina com as outras escolhas desta capa`;
       b.addEventListener('click', () => {
@@ -640,6 +693,7 @@ function desenharPainel(): void {
           if (!isAvailable(pacote.pack, escolhas)) return;
           modeloEditado = { ...modelo, escolhas };
           desenharPainel();
+          if (paletaAberta === acc) $(b.id).focus({ preventScroll: true });
           pedirPreviaModelo();
           return;
         }
@@ -649,14 +703,12 @@ function desenharPainel(): void {
         else mensagem('');
         salvarRascunho();
         desenharPainel();
+        if (paletaAberta === acc) $(b.id).focus({ preventScroll: true });
         pedirPrevia();
       });
       bolinhas.append(b);
     }
-    const escolhida = document.createElement('div');
-    escolhida.className = 'escolhida';
-    escolhida.textContent = pacote.pack.options[acc].find((o) => o.id === cores[acc])?.label ?? '';
-    bloco.append(titulo, bolinhas, escolhida);
+    bloco.append(cabeca, bolinhas);
     grupos.append(bloco);
   }
   desenharQualidade();
@@ -839,10 +891,12 @@ interface Retomada {
   ajustesVerso?: (Partial<import('../engine/ajuste').Ajuste> | null)[];
   /** Registro do histórico a atualizar quando salvar de novo (só ao editar do histórico). */
   idHistorico?: string;
+  /** Quando veio de Atualizar arte, usa a prévia e os ajustes da edição atual. */
+  atualizacao?: { mesmoArquivo: boolean; modo: Modo };
 }
 
-async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void> {
-  if (!pacote) return;
+async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<boolean> {
+  if (!pacote) return false;
   const { nome, bytes, caminho } = arquivo;
   paginaInteiraAtual = paginaInteiraEm.has(caminho);
   // Para reabrir pelo Histórico, as escolhas salvas têm preferência sobre a memória.
@@ -850,7 +904,7 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
   if (salvo) {
     await retomar(salvo.caminho);
     mensagem('Retomando de onde você parou.');
-    return;
+    return true;
   }
   const anterior = caminhoDoPdf;
   definirEstado('carregando');
@@ -911,23 +965,26 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
     if (!retomada) estado = aplicarPadraoInicial(estado, padraoInicial);
     let aviso = '';
     if (retomada) {
-      estado = aplicarEscolhas(estado, retomada.escolhas);
-      retomada.ajustes?.forEach((a, i) => {
+      const ajustes = retomada.atualizacao
+        ? ajustesDaArteSubstituta(retomada, artes.length, retomada.atualizacao.mesmoArquivo)
+        : retomada;
+      estado = aplicarEscolhas(estado, ajustes.escolhas);
+      ajustes.ajustes?.forEach((a, i) => {
         if (a && estado && i < estado.capas.length) estado = setAjuste(estado, i, ajusteValido(a));
       });
-      retomada.ajustesVerso?.forEach((a, i) => {
+      ajustes.ajustesVerso?.forEach((a, i) => {
         if (a && estado && i < estado.capas.length) estado = setAjuste(estado, i, ajusteValido(a), 'verso');
       });
-      if (retomada.selecionada !== undefined) estado = select(estado, Math.min(Math.max(retomada.selecionada, 0), estado.capas.length - 1));
+      if (ajustes.selecionada !== undefined) estado = select(estado, Math.min(Math.max(ajustes.selecionada, 0), estado.capas.length - 1));
       if (retomada.idHistorico) idsDoHistorico.set(caminho, retomada.idHistorico);
-      const ignoradas = contarIgnoradas(pacote.pack, retomada.escolhas);
+      const ignoradas = contarIgnoradas(pacote.pack, ajustes.escolhas);
       if (ignoradas > 0) aviso += ` ${ignoradas === 1 ? '1 capa tinha uma cor que não existe mais no modelo e ficou com a cor padrão.' : `${ignoradas} capas tinham cores que não existem mais no modelo e ficaram com a cor padrão.`}`;
-      if (retomada.escolhas.length !== estado.capas.length) aviso += ` O PDF tem ${estado.capas.length} capas e o trabalho salvo tinha ${retomada.escolhas.length}.`;
+      if (ajustes.escolhas.length !== estado.capas.length) aviso += ` A arte tem ${estado.capas.length} capas e a edição anterior tinha ${ajustes.escolhas.length}.`;
     }
     aplicarSaidas(retomada?.saidas);
     await agendaAberta.restaurar(retomada?.aberta);
     if (nenhumaMarcada()) caixa('saida-frente').checked = true;
-    modoPrevia = 'frente';
+    modoPrevia = retomada?.atualizacao?.modo ?? 'frente';
     info = novaInfo;
     nomeDoPdf = nome;
     caminhoDoPdf = caminho;
@@ -940,12 +997,14 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
     desenharLista();
     desenharPainel();
     pedirPrevia();
+    return true;
   } catch (e) {
     progresso(null);
     // Uma importação inválida não tira o arquivo anterior do editor.
     if (anterior && trabalhos.buscar(anterior)) await retomar(anterior);
     else irParaInicio();
     mensagem(textoDoErro(e), true);
+    return false;
   }
 }
 
@@ -2519,6 +2578,65 @@ async function carregarArte(selecionar: () => Promise<ArquivoPdf | null>): Promi
   }
 }
 $('carregar-arte').addEventListener('click', () => void carregarArte(() => api.escolherPdf()));
+async function atualizarArteDaEdicao(reler: boolean): Promise<void> {
+  if (document.body.dataset.estado !== 'pronto' || !caminhoDoPdf || trocandoArte || trocandoCliente || exportando) return;
+  const rascunho = retratoDoRascunho();
+  if (!rascunho) return;
+  const modo = modoPrevia;
+  const cliente = clienteAtual();
+  trocandoArte = true;
+  desenharFilaCliente();
+  try {
+    const escolhido = reler ? await api.lerPdf(rascunho.caminho) : await api.escolherPdf();
+    if (!escolhido) return;
+    const mesmoArquivo = semBarra(escolhido.caminho) === semBarra(rascunho.caminho);
+    if (!mesmoArquivo) {
+      // Nunca substituir silenciosamente um rascunho de outro trabalho.
+      const chave = semBarra(escolhido.caminho);
+      const jaAberto = trabalhos.todos().some(t => semBarra(t.caminho) === chave);
+      await filaRascunho;
+      if (jaAberto || (await api.listarRascunhos()).some(r => semBarra(r.caminho) === chave)) {
+        mensagem('Esse arquivo já tem outro rascunho. Use Trocar arte para abri-lo com os ajustes dele.', true);
+        return;
+      }
+    }
+    guardarAtual();
+    try {
+      await salvarAntesDeTrocar();
+    } catch {
+      mensagem('Não consegui guardar o rascunho. A arte continua aberta.', true);
+      return;
+    }
+    const arquivo = mesmoArquivo ? { ...escolhido, caminho: rascunho.caminho } : escolhido;
+    // Só carregar o recorte do Corel se o novo arquivo for um molde conhecido daquele cliente.
+    const fontes = cliente && fontesDoMkp(cliente);
+    const pertenceAoCliente = fontes && fontes.artes.some(p => semBarra(p) === semBarra(arquivo.caminho));
+    if (!mesmoArquivo && fontes?.doCorel.some(p => semBarra(p) === semBarra(arquivo.caminho))) paginaInteiraEm.add(arquivo.caminho);
+    if (!await abrirPdf(arquivo, { ...rascunho, atualizacao: { mesmoArquivo, modo } })) return;
+    if (cliente && pertenceAoCliente) {
+      clientePorArquivo.set(arquivo.caminho, cliente.caminho);
+      arquivoPorCliente.set(cliente.caminho, arquivo.caminho);
+    }
+    if ($('mensagem').classList.contains('erro')) return; // mantém avisos, por exemplo ao mudar o número de capas
+    mensagem(mesmoArquivo ? 'Arquivo recarregado com os ajustes da edição.' : 'Arte substituída com os ajustes da edição. O rascunho anterior foi mantido.');
+  } catch (e) {
+    mensagem(textoDoErro(e), true);
+  } finally {
+    trocandoArte = false;
+    desenharFilaCliente();
+  }
+}
+
+const dialogoAtualizarArte = $<HTMLDialogElement>('dialogo-atualizar-arte');
+$('atualizar-arte').addEventListener('click', () => {
+  dialogoAtualizarArte.returnValue = '';
+  dialogoAtualizarArte.showModal();
+});
+dialogoAtualizarArte.addEventListener('close', () => {
+  const acao = dialogoAtualizarArte.returnValue;
+  if (acao === 'atual' || acao === 'nova') void atualizarArteDaEdicao(acao === 'atual');
+});
+
 $('salvar-padrao-inicial').addEventListener('click', () => {
   if (trocandoArte || trocandoCliente || exportando) return;
   if (editandoModelo()) {

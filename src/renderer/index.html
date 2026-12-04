@@ -40,6 +40,7 @@
         </div>
         <div class="gerador-arquivo-acoes">
           <button id="carregar-arte" class="primario" type="button" disabled>Carregar arte</button>
+          <button id="atualizar-arte" class="secundario" type="button" aria-haspopup="dialog" hidden>Atualizar arte</button>
           <button id="voltar" class="discreto" type="button" hidden>Fechar arte</button>
         </div>
       </div>
@@ -73,6 +74,15 @@
         <button id="aberta-fechar" class="primario" type="button">Fechar</button>
       </div>
     </div>
+    <dialog id="dialogo-atualizar-arte" class="dialogo-arte" aria-labelledby="atualizar-arte-titulo">
+      <h2 id="atualizar-arte-titulo">Atualizar arte</h2>
+      <p>As cores, o zoom e a posição da edição serão mantidos.</p>
+      <form method="dialog">
+        <button class="primario" type="submit" value="atual" autofocus>Recarregar o mesmo arquivo</button>
+        <button class="secundario" type="submit" value="nova">Escolher outro arquivo</button>
+        <button class="discreto" type="submit" value="cancelar">Cancelar</button>
+      </form>
+    </dialog>
     <dialog id="cliente-previa-janela" class="cliente-previa-janela" aria-labelledby="cliente-previa-titulo">
       <header>
         <h2 id="cliente-previa-titulo"></h2>
@@ -127,6 +137,19 @@
             <div id="grupos"></div>
             <button id="copiar" class="discreto" type="button" hidden>Copiar estas cores para todas as capas</button>
           </section>
+          <section id="painel-posicao" aria-labelledby="titulo-posicao" hidden>
+            <h3 id="titulo-posicao" class="secao-editor">Posição da arte</h3>
+            <div class="linha-zoom">
+              <span>Zoom</span>
+              <div class="controle-zoom" role="group" aria-label="Zoom da arte">
+                <button id="zoom-menos" type="button" aria-label="Diminuir zoom">−</button>
+                <output id="zoom-atual" aria-live="off">100%</output>
+                <button id="zoom-mais" type="button" aria-label="Aumentar zoom">+</button>
+              </div>
+            </div>
+            <button id="centralizar-arte" class="secundario" type="button">Centralizar</button>
+          </section>
+          <button id="salvar-padrao-inicial" class="secundario" type="button" title="Aplica as cores, o zoom e a posição às novas artes; não altera trabalhos salvos." hidden>Salvar ajustes como padrão</button>
           <div id="painel-inicial" class="painel-inicial" hidden>
             <p id="modelo-inicial-padrao" class="dica">Experimente os ajustes na prévia. Salve para aplicá-los às novas artes.</p>
             <button id="modelo-limpar-padrao" class="discreto" type="button" hidden>Voltar ao padrão do aplicativo</button>
@@ -157,7 +180,6 @@
               <div id="qualidade-detalhe" class="qualidade-detalhe"></div>
             </details>
           </div>
-          <button id="salvar-padrao-inicial" class="secundario" type="button" title="Aplica as cores, o zoom e a posição às novas artes; não altera trabalhos salvos." hidden>Salvar ajustes como padrão</button>
         </div>
         <div class="acoes">
           <div class="acoes-linha">

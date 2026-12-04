@@ -659,11 +659,23 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .painel-inicial { padding: 7px 2px 4px; }
 .painel-inicial p { margin: 5px 0 8px; }
 .painel #grupos { margin-top: 9px; }
-.painel .grupo { margin-bottom: 9px; }
-.painel .grupo h3 { margin: 0; grid-area: titulo; letter-spacing: .35px; }
-.painel .grupo .escolhida { margin: 0; grid-area: valor; justify-self: end; }
-.painel .grupo .bolinhas { grid-area: cores; gap: 4px; }
-.painel .grupo { display: grid; grid-template: "titulo valor" auto "cores cores" auto / 1fr auto; gap: 3px 6px; }
+.painel .grupo { margin-bottom: 6px; border: 1px solid var(--borda); border-radius: 7px; overflow: hidden; }
+.painel .grupo-cabeca {
+  width: 100%; display: grid; grid-template-columns: 1fr auto 12px; align-items: center; gap: 8px;
+  border: 0; border-radius: 0; text-align: left; padding: 8px; font-weight: 600;
+}
+.painel .grupo-cabeca[aria-expanded="true"] { background: var(--acento-claro); }
+.painel .grupo-cabeca:focus-visible { outline-offset: -2px; }
+.painel .grupo-cabeca::after {
+  content: ""; width: 6px; height: 6px; justify-self: center;
+  border-right: 1.5px solid currentColor; border-top: 1.5px solid currentColor; transform: rotate(45deg);
+}
+.painel .grupo-cabeca[aria-expanded="true"]::after { transform: rotate(135deg); color: var(--acento); }
+.painel .grupo-valor { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; color: var(--suave); font-size: 12px; }
+.painel .amostra-cor { display: inline-block; width: 15px; height: 15px; border: 1px solid #788392; border-radius: 50%; flex: none; }
+.painel .amostra-cor.nenhum { position: relative; background: #fff; overflow: hidden; }
+.painel .amostra-cor.nenhum::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--erro); transform: rotate(45deg); }
+.painel .grupo .bolinhas { gap: 5px; padding: 8px; }
 .painel .bolinha { width: 26px; height: 26px; }
 .painel .saidas { margin: 10px 0; padding: 9px 10px; border: 1px solid var(--borda); border-radius: 8px; gap: 4px; min-width: 0; }
 .painel .saidas legend { margin-bottom: 5px; }
@@ -675,3 +687,15 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .qualidade-detalhe { padding: 6px 2px 2px; }
 .painel #copiar, .painel #salvar-padrao-inicial, .painel #modelo-limpar-padrao { text-align: left; }
 .painel #salvar-padrao-inicial { width: 100%; margin-top: 7px; color: var(--acento); }
+
+#painel-posicao { margin-top: 9px; padding: 10px; border: 1px solid var(--borda); border-radius: 8px; }
+.linha-zoom { display: flex; justify-content: space-between; align-items: center; padding: 9px 0 7px; gap: 8px; }
+.controle-zoom { display: grid; align-items: center; grid-template-columns: 32px 48px 32px; text-align: center;
+  border: 1px solid var(--borda); border-radius: 6px; font-variant-numeric: tabular-nums; }
+.controle-zoom button { padding: 3px; border: 0; font-size: 18px; line-height: 1.4; border-radius: 5px; }
+.controle-zoom output { border-inline: 1px solid var(--borda); padding: 4px 0; }
+#centralizar-arte { width: 100%; padding-block: 5px; color: var(--acento); }
+.dialogo-arte { width: min(410px, 92vw); padding: 18px; border: 1px solid var(--borda); border-radius: 9px; color: var(--texto); }
+.dialogo-arte::backdrop { background: #10182880; }
+.dialogo-arte p { color: var(--suave); margin: 8px 0 14px; }
+.dialogo-arte form { display: grid; gap: 6px; }

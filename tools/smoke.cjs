@@ -65,7 +65,7 @@ app.on('browser-window-created', (_e, win) => {
       conferir(await js("document.querySelector('#carregar-arte').textContent === 'Carregar arte' && document.querySelector('#exportar').disabled"), 'sem arte é possível carregar, mas não finalizar');
 
       conferir(await js("!document.querySelector('#salvar-padrao-inicial').hidden && !!document.querySelector('#grupos .bolinha') && document.querySelector('#painel-trabalho').hidden"), 'o exemplo pode ser personalizado antes de abrir um arquivo, sem opções de exportação');
-      await js("document.querySelector('[data-acc=elastico][data-id=rosa]').click()");
+      await js("document.getElementById('paleta-elastico').click(); document.querySelector('[data-acc=elastico][data-id=rosa]').click()");
       conferir(await js("document.querySelector('[data-acc=elastico][aria-pressed=true]').dataset.id === 'rosa'"), 'é possível testar uma cor no próprio exemplo');
       await js("document.getElementById('salvar-padrao-inicial').click()");
       conferir(await js("JSON.parse(localStorage.getItem('mockup-agenda.padrao-inicial.v1')).escolhas.elastico === 'rosa'"), 'os ajustes do exemplo ficam salvos como padrão');
@@ -118,7 +118,7 @@ app.on('browser-window-created', (_e, win) => {
       await foto('3b-sem-elastico-sem-tassel.png');
 
       // arrastar a arte direto na prévia: mover pelo corpo, roda do mouse para o tamanho, duplo clique restaura
-      conferir(await js("document.querySelector('input[data-ajuste]') === null"), 'o painel não tem mais os controles de posição e tamanho');
+      conferir(await js("document.querySelector('input[data-ajuste]') === null"), 'o painel usa botões de zoom, sem campos de ajuste manuais');
       const antesArrasto = Number(await js('document.body.dataset.previa'));
       await js(`(() => {
         const c = document.getElementById('previa'); const r = c.getBoundingClientRect();
