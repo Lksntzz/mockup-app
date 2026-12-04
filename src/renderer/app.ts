@@ -105,6 +105,8 @@ let focarClienteNaLista: string | undefined;
 const clientePorArquivo = new Map<string, string>();
 const arquivoPorCliente = new Map<string, string>();
 const clientesExpandidos = new Set<string>();
+const blocosPorCliente = new Map<string, Set<'corel' | 'arquivos'>>();
+const escolhaMkpPorCliente = new Map<string, string>();
 
 const proximoQuadro = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -1751,10 +1753,13 @@ function linhaDoCliente(c: Cliente): HTMLElement {
     const ultimaArte = arquivoPorCliente.get(c.caminho);
     const rapido = document.createElement('button');
     rapido.type = 'button';
-    rapido.className = 'primario cc-rapido';
+    rapido.className = 'primario cc-rapido cc-rapido-mkp';
     rapido.textContent = ultimaArte || c.situacao === 'em-andamento' ? 'Continuar' : 'Fazer MKP';
     rapido.setAttribute('aria-label', `${rapido.textContent}: ${c.nome}`);
-    rapido.addEventListener('click', () => void abrirTrabalhoCliente(c));
+    rapido.addEventListener('click', () => {
+      const selecionada = escolhaMkpPorCliente.get(c.caminho);
+      void abrirTrabalhoCliente(c, selecionada && fontesDoMkp(c).artes.includes(selecionada) ? selecionada : undefined);
+    });
     cabeca.append(rapido);
   } else {
     const avancar = botaoDeAvancarCliente(c);
@@ -1771,20 +1776,7 @@ function linhaDoCliente(c: Cliente): HTMLElement {
 function montarDetalhesCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('div');
   linha.className = 'cc-conteudo';
-  if (c.etapa <= 3) linha.append(painelPreviaCliente(api, c));
-  // 2) em que etapa está
-  const barra = document.createElement('div');
-  barra.className = 'etapas';
-  barra.setAttribute('aria-label', `Etapa ${c.etapa} de 4: ${ROTULOS_ETAPAS[c.etapa - 1]}`);
-  ROTULOS_ETAPAS.forEach((r, i) => {
-    const e = document.createElement('div');
-    e.className = `etapa ${i + 1 < c.etapa ? 'feita' : i + 1 === c.etapa ? 'atual' : ''}`;
-    e.textContent = `${i + 1} ${r}`;
-    barra.append(e);
-  });
-  linha.append(barra);
-
-  // 3) o que está acontecendo / o que falta
+  // O cabeçalho e o grupo da fila já mostram a etapa. Nos detalhes só entram avisos úteis.
   const avisos = document.createElement('div');
   avisos.className = 'cc-avisos';
   const aviso = (texto: string, classe = '') => {
@@ -1794,9 +1786,9 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
     avisos.append(e);
     return e;
   };
-  if (c.etapa === 1 && c.situacao === 'em-andamento') aviso(`Falta: ${c.faltando.join(', ')}`);
+  if (c.etapa === 1 && c.situacao === 'em-andamento' && c.faltando.length) aviso(`Falta: ${c.faltando.join(', ')}`);
   if (c.duplicado) aviso('Mesmo nome em mais de uma etapa');
-  if (c.chegando) aviso('Chegando… (arquivos ainda sendo enviados)', 'suave');
+  if (c.chegando) aviso('Recebendo arquivos. Aguarde terminar o envio.', 'suave');
   if (c.etapa === 1 && c.artes.length === 0) aviso('Sem PDF/JPG/PNG na pasta', 'suave');
   if (c.voltou) aviso(`Voltou da Pasta ${c.voltou.de} para a Pasta ${c.voltou.para} (alguém moveu a pasta)`, 'alterado');
   if (c.alteradoDepoisDoEnvio) aviso('Alterado depois do envio: confira com a admin', 'alterado');
@@ -1814,17 +1806,25 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
     b.title = titulo;
     b.addEventListener('click', aoClicar);
     destino.append(b);
+    return b;
   };
-  /** Bloco com título numerado ("1. Ajustar no molde"), para ficar claro qual escolha vale para qual botão. */
-  const grupo = (titulo: string): HTMLElement => {
-    const g = document.createElement('div');
-    g.className = 'cc-grupo';
-    const t = document.createElement('div');
-    t.className = 'cc-grupo-titulo';
-    t.textContent = titulo;
-    g.append(t);
-    acoes.append(g);
-    return g;
+  const blocoRecolhivel = (id: 'corel' | 'arquivos', titulo: string, exibir?: () => void) => {
+    const bloco = document.createElement('details');
+    bloco.className = `cc-bloco cc-bloco-${id}`;
+    const resumo = document.createElement('summary');
+    resumo.textContent = titulo;
+    bloco.append(resumo);
+    bloco.open = blocosPorCliente.get(c.caminho)?.has(id) ?? false;
+    bloco.addEventListener('toggle', () => {
+      if (!bloco.isConnected) return;
+      const abertos = blocosPorCliente.get(c.caminho) ?? new Set();
+      if (bloco.open) abertos.add(id);
+      else abertos.delete(id);
+      if (abertos.size) blocosPorCliente.set(c.caminho, abertos);
+      else blocosPorCliente.delete(c.caminho);
+      if (bloco.open) exibir?.();
+    });
+    return bloco;
   };
   if (c.voltou) {
     botao('Já vi', 'secundario', 'Tira o aviso de que a pasta voltou de etapa', () => {
@@ -1842,21 +1842,38 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       );
     });
   }
+  if (acoes.childElementCount) {
+    acoes.classList.add('cc-avisos-acoes');
+    avisos.append(acoes);
+  }
   // só oferece fazer o MKP enquanto ele ainda não está pronto; nomes MKP* já são o mockup pronto
   if (c.etapa === 1 && c.situacao !== 'pronta-para-aprovar') {
     const { doCliente, doCorel, artes } = fontesDoMkp(c);
     if (artes.length > 0) {
-      let escolhida = artes[0]!;
-      const grupoCorel = grupo('1. Ajustar a arte no molde (Corel)');
-      const grupoMkp = grupo('2. Fazer o MKP (mockup)');
+      const lembrada = escolhaMkpPorCliente.get(c.caminho) ?? arquivoPorCliente.get(c.caminho);
+      let escolhida = lembrada && artes.includes(lembrada) ? lembrada : artes.length === 1 ? artes[0]! : '';
+      const grupoMkp = document.createElement('div');
+      grupoMkp.className = 'cc-mkp';
+      const blocoCorel = blocoRecolhivel('corel', 'Preparar arte no Corel', () => carregarPaginasNoCorel?.());
+      let carregarPaginasNoCorel: (() => void) | undefined;
+      const grupoCorel = document.createElement('div');
+      grupoCorel.className = 'cc-corel-controles';
+      blocoCorel.append(grupoCorel);
       destino = grupoCorel;
+      let seletorMkp: HTMLSelectElement | undefined;
+      let fazerMkp: HTMLButtonElement | undefined;
       if (artes.length > 1) {
         const rotuloMkp = document.createElement('label');
         rotuloMkp.className = 'cc-fonte';
-        rotuloMkp.append('Arquivo do MKP: ');
+        rotuloMkp.append('Arte para o MKP');
         const lista = document.createElement('select');
         lista.className = 'cc-select';
-        lista.title = 'Qual arquivo usar para o MKP';
+        lista.classList.add('cc-select-mkp');
+        seletorMkp = lista;
+        const nenhuma = document.createElement('option');
+        nenhuma.value = '';
+        nenhuma.textContent = 'Selecione a arte';
+        lista.append(nenhuma);
         for (const a of artes) {
           const o = document.createElement('option');
           o.value = a;
@@ -1865,15 +1882,22 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         }
         lista.addEventListener('change', () => {
           escolhida = lista.value;
+          if (escolhida) escolhaMkpPorCliente.set(c.caminho, escolhida);
+          else escolhaMkpPorCliente.delete(c.caminho);
+          if (fazerMkp) fazerMkp.disabled = !escolhida || c.chegando;
           lista.title = lista.selectedOptions[0]?.textContent ?? '';
         });
+        lista.value = escolhida;
         lista.title = lista.selectedOptions[0]?.textContent ?? '';
         rotuloMkp.append(lista);
         grupoMkp.append(rotuloMkp);
       } else {
         const unico = document.createElement('div');
-        unico.className = 'cc-fonte';
-        unico.textContent = `Arquivo do MKP: ${nomeDoCaminho(escolhida)}`;
+        unico.className = 'cc-mkp-arquivo';
+        const nome = document.createElement('strong');
+        nome.textContent = nomeDoCaminho(escolhida);
+        nome.title = nome.textContent;
+        unico.append('Arte para o MKP', nome);
         grupoMkp.append(unico);
       }
       if (doCliente.length > 0) {
@@ -1918,14 +1942,16 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         };
         const frenteEscolhida = seletor('Frente do molde', () => padrao.frente, '(sem arte)');
         const versoEscolhido = seletor('Verso do molde', () => padrao.verso, '(sem arte: criar depois)');
-        if (doCliente.some((a) => /\.pdf$/i.test(a) && !paginasDosPdfs.has(a))) {
+        carregarPaginasNoCorel = () => {
+          if (!doCliente.some((a) => /\.pdf$/i.test(a) && !paginasDosPdfs.has(a))) return;
+          carregarPaginasNoCorel = undefined;
           void lerPaginasDosPdfs(doCliente).then(() => {
             if (!grupoCorel.isConnected) return;
             fontes = fontesDaArte(doCliente, paginasDosPdfs);
             padrao = frenteEVersoPadrao(doCliente, paginasDosPdfs);
             preenchedores.forEach((p) => p());
           });
-        }
+        };
         botao('Abrir no molde (Corel)', 'secundario', 'Abre o CorelDRAW com a frente (página 1) e o verso (página 2) já encaixados no molde', (ev) => {
           const frente = frenteEscolhida();
           const verso = versoEscolhido();
@@ -1986,75 +2012,69 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         );
       });
       destino = grupoMkp;
-      botao('Fazer MKP', 'primario', 'Abre o arquivo escolhido no gerador de MKP', () => {
-        void abrirTrabalhoCliente(c, escolhida);
+      fazerMkp = botao('Fazer MKP', 'primario', 'Abre a arte escolhida no gerador de MKP', () => {
+        if (escolhida) void abrirTrabalhoCliente(c, escolhida);
       });
+      fazerMkp.disabled = !escolhida || c.chegando;
+      if (seletorMkp) seletorMkp.disabled = c.chegando;
+      linha.append(grupoMkp, blocoCorel);
+      if (blocoCorel.open) queueMicrotask(() => { if (blocoCorel.isConnected) carregarPaginasNoCorel?.(); });
     }
   }
-  destino = acoes;
-  // as cópias de segurança que o Corel cria sozinho não viram botão (continuam na lista de arquivos)
-  const abrivel = c.arquivos.filter((n) => /\.(cdr|pdf)$/i.test(n) && !/^c[oó]pia_de_seguran[cç]a/i.test(n));
-  const abrirArquivo = (nomeArq: string) => {
-    const sep = c.caminho.includes('\\') ? '\\' : '/';
-    void api.abrirArquivoCliente(`${c.caminho}${sep}${nomeArq}`).then(
-      (r) => mensagem(r.ok ? `Abrindo ${nomeArq}…` : r.motivo, !r.ok),
-      (e) => mensagem(textoDoErro(e), true),
-    );
-  };
-  if (abrivel.length <= 2) {
-    for (const nomeArq of abrivel) {
-      const ehCdr = /\.cdr$/i.test(nomeArq);
-      const unico = abrivel.filter((n) => /\.cdr$/i.test(n) === ehCdr).length === 1;
-      const texto = unico ? (ehCdr ? 'Abrir no Corel' : 'Abrir PDF') : `${ehCdr ? 'Corel' : 'PDF'}: ${nomeArq}`;
-      botao(texto, 'secundario', nomeArq, () => abrirArquivo(nomeArq));
-    }
-  } else {
-    // muitos arquivos: um menu só, em vez de um botão enorme para cada um
-    const menu = document.createElement('details');
-    menu.className = 'cc-menu';
-    const rotulo = document.createElement('summary');
-    rotulo.textContent = `Abrir arquivo (${abrivel.length})`;
-    menu.append(rotulo);
-    const itens = document.createElement('div');
-    itens.className = 'cc-menu-itens';
-    for (const nomeArq of abrivel) {
-      const ehCdr = /\.cdr$/i.test(nomeArq);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'cc-menu-item';
-      b.title = nomeArq;
-      const tipo = document.createElement('span');
-      tipo.className = `cc-tipo ${ehCdr ? 'cdr' : 'pdf'}`;
-      tipo.textContent = ehCdr ? 'CDR' : 'PDF';
-      const nomeEl = document.createElement('span');
-      nomeEl.textContent = nomeArq;
-      b.append(tipo, nomeEl);
-      b.addEventListener('click', () => {
-        abrirArquivo(nomeArq);
-        menu.open = false;
-      });
-      itens.append(b);
-    }
-    menu.append(itens);
-    acoes.append(menu);
-  }
-  if (acoes.childElementCount > 0) linha.append(acoes);
 
-  // 5) arquivos: recolhidos, para o card não crescer
-  if (c.arquivos.length > 0) {
-    const d = document.createElement('details');
-    d.className = 'cc-arquivos';
-    const r = document.createElement('summary');
-    r.textContent = `${c.arquivos.length} ${c.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`;
-    d.append(r);
-    const ul = document.createElement('ul');
-    for (const n of c.arquivos) {
-      const li = document.createElement('li');
-      li.textContent = n;
-      ul.append(li);
-    }
-    d.append(ul);
-    linha.append(d);
+  // Um único lugar para consultar e abrir arquivos; a galeria só carrega ao abrir este bloco.
+  if (c.etapa <= 3 || c.arquivos.length) {
+    let conteudoMontado = false;
+    const montarArquivos = () => {
+      if (conteudoMontado) return;
+      conteudoMontado = true;
+      const corpo = document.createElement('div');
+      corpo.className = 'cc-arquivos-corpo';
+      if (c.etapa <= 3) corpo.append(painelPreviaCliente(api, c));
+      const arquivos = document.createElement('ul');
+      arquivos.className = 'cc-lista-arquivos';
+      for (const nomeArq of c.arquivos) {
+        const item = document.createElement('li');
+        const ext = /\.([^.]+)$/.exec(nomeArq)?.[1]?.toLowerCase() ?? '';
+        const backup = /^c[oó]pia_de_seguran[cç]a/i.test(nomeArq);
+        const tipo = document.createElement('span');
+        tipo.className = `cc-tipo ${ext}`;
+        tipo.textContent = ext.toUpperCase() || 'ARQ';
+        const nome = document.createElement('span');
+        nome.className = 'cc-arquivo-nome';
+        nome.textContent = nomeArq;
+        nome.title = nomeArq;
+        item.append(tipo, nome);
+        if (backup) {
+          const nota = document.createElement('span');
+          nota.className = 'dica';
+          nota.textContent = 'Backup';
+          item.append(nota);
+        } else if (ext === 'cdr' || ext === 'pdf') {
+          const abrir = document.createElement('button');
+          abrir.type = 'button';
+          abrir.className = 'discreto';
+          abrir.textContent = ext === 'cdr' ? 'Abrir no Corel' : 'Abrir PDF';
+          abrir.setAttribute('aria-label', `${abrir.textContent}: ${nomeArq}`);
+          abrir.addEventListener('click', () => {
+            const sep = c.caminho.includes('\\') ? '\\' : '/';
+            void api.abrirArquivoCliente(`${c.caminho}${sep}${nomeArq}`).then(
+              (r) => mensagem(r.ok ? `Abrindo ${nomeArq}…` : r.motivo, !r.ok),
+              (e) => mensagem(textoDoErro(e), true),
+            );
+          });
+          item.append(abrir);
+        }
+        arquivos.append(item);
+      }
+      if (arquivos.childElementCount) corpo.append(arquivos);
+      blocoArquivos.append(corpo);
+    };
+    const blocoArquivos = blocoRecolhivel('arquivos', c.arquivos.length
+      ? `Arquivos e prévias · ${c.arquivos.length} ${c.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`
+      : 'Arquivos e prévias', montarArquivos);
+    linha.append(blocoArquivos);
+    if (blocoArquivos.open) montarArquivos();
   }
   return linha;
 }
@@ -2102,7 +2122,7 @@ async function desenharPasta1(): Promise<void> {
       .find((el) => el.dataset.cliente === focarClienteNaLista);
     focarClienteNaLista = undefined;
     linha?.scrollIntoView({ block: 'nearest' });
-    linha?.querySelector<HTMLElement>('.cc-select, .cc-expandir')?.focus({ preventScroll: true });
+    (linha?.querySelector<HTMLElement>('.cc-select-mkp:not(:disabled)') ?? linha?.querySelector<HTMLElement>('.cc-expandir'))?.focus({ preventScroll: true });
   }
 }
 

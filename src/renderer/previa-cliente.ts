@@ -37,12 +37,12 @@ function mostrarAmpliada(api: Api, c: Cliente, nome: string): void {
   });
 }
 
-/** Aberta somente quando o operador expande uma linha; nenhum mockup é lido na lista recolhida. */
+/** Montada sob demanda quando o operador abre Arquivos e prévias. */
 export function painelPreviaCliente(api: Api, c: Cliente): HTMLElement {
   const secao = document.createElement('section');
   secao.className = 'cliente-previa';
   const titulo = document.createElement('h4');
-  titulo.textContent = 'Conferir trabalho';
+  titulo.textContent = 'Prévia dos mockups';
   const estado = document.createElement('p');
   estado.setAttribute('role', 'status');
   estado.textContent = 'Conferindo arquivos…';
@@ -58,8 +58,9 @@ export function painelPreviaCliente(api: Api, c: Cliente): HTMLElement {
       checklist.className = 'cliente-previa-arquivos';
       for (const [rotulo, lista] of [['PDF', arquivos.pdfs], ['CDR', arquivos.cdrs]] as const) {
         const item = document.createElement('li');
-        item.className = lista.length ? 'cliente-previa-presente' : 'cliente-previa-ausente';
-        item.textContent = lista.length ? `${rotulo}: ${lista.join(', ')}` : `Falta arquivo ${rotulo}`;
+        const ativos = lista.filter(nome => !/^c[oó]pia_de_seguran[cç]a/i.test(nome));
+        item.className = ativos.length ? 'cliente-previa-presente' : 'cliente-previa-ausente';
+        item.textContent = ativos.length ? `${ativos.length} ${rotulo}` : `Sem ${rotulo}`;
         checklist.append(item);
       }
 

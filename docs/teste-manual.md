@@ -86,3 +86,8 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 - ✅ / ❌ para cada passo de 1 a 9.
 - Prints de qualquer mensagem de erro (da janela do app ou do instalador).
 - Para o passo 7: os dois PNGs (do app e do Photoshop).
+
+### Painel compacto dos clientes
+1. Na aba **Cliente**, expanda um trabalho que precisa de MKP. A escolha da arte e **Fazer MKP** ficam em primeiro lugar; com várias artes, é preciso selecionar a certa.
+2. Abra **Preparar arte no Corel** para ver Frente, Verso e os botões do Corel. Abra **Arquivos e prévias** para ver os mockups e abrir PDF/CDR. Os arquivos de backup ficam identificados.
+3. Atualize a lista e confira que a seleção da arte e os blocos abertos continuam. Confira também **Enviar para Aprovar**, **Enviar para Impressão** e **Marcar como finalizado**, sem perder as confirmações.

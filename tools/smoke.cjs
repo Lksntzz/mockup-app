@@ -453,6 +453,8 @@ app.on('browser-window-created', (_e, win) => {
       await js("document.getElementById('alerta-arte-fechar').click()");
       await js("document.getElementById('tab-pasta1').click()");
       await ate("[...document.querySelectorAll('#pasta1-lista .cliente-linha')].some(l => l.textContent.includes('SEGUNDO PLANO'))", 'cliente em segundo plano na lista');
+      await js("(() => { const l = [...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(l => l.textContent.includes('SEGUNDO PLANO')); l.querySelector('.cc-expandir').click(); l.querySelector('.cc-bloco-arquivos summary').click(); })()");
+      await ate("[...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(l => l.textContent.includes('SEGUNDO PLANO')).textContent.includes('Abrir no Corel')", 'Arquivos e prévias aberto');
       conferir(await js("[...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(l => l.textContent.includes('SEGUNDO PLANO')).textContent.includes('Abrir no Corel')"), 'o cliente com .cdr mostra o botão "Abrir no Corel"');
       const recusaAbrir = await js("window.mockupApi.abrirArquivoCliente('/etc/passwd').then((r) => r.motivo || 'abriu')");
       conferir(recusaAbrir !== 'abriu', `o app recusa abrir arquivo fora das pastas de cliente (${recusaAbrir.slice(0, 40)}…)`);
@@ -480,10 +482,12 @@ app.on('browser-window-created', (_e, win) => {
       for (const n of ['capa.pdf', 'frente.png', 'verso.jpg']) fs.writeFileSync(path.join(varias, n), 'x');
       await js("document.getElementById('atualizar-pasta1').click()");
       await ate("[...document.querySelectorAll('#pasta1-lista .cliente-linha .nome')].some(n => n.textContent === 'MUITAS ARTES')", 'cliente com várias artes');
-      const opcoes = await js("(() => { const l = [...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(x => x.querySelector('.nome').textContent === 'MUITAS ARTES'); return [[...l.querySelector('select.cc-select').querySelectorAll('option')].map(o => o.textContent).join(','), [...l.querySelectorAll('button')].filter(b => b.textContent.startsWith('Fazer MKP')).length]; })()");
-      conferir(opcoes[1] === 1 && opcoes[0] === 'frente.png,verso.jpg,capa.pdf', `com várias artes aparece uma lista (imagens primeiro, PDF por último) e um botão só (${opcoes.join(' | ')})`);
-      const fv = await js("(() => { const l = [...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(x => x.querySelector('.nome').textContent === 'MUITAS ARTES'); return [...l.querySelectorAll('.cc-fonte')].map(f => f.firstChild.textContent + f.querySelector('select').selectedOptions[0].textContent).join(' | ') + ' | ' + [...l.querySelectorAll('button')].filter(b => b.textContent.startsWith('Abrir no molde') || b.textContent.startsWith('Gerar PDF')).length; })()");
-      conferir(fv === 'Frente: frente.png | Verso: verso.jpg | 2', `o card tem os seletores Frente e Verso já preenchidos pelo nome, e os botões do Corel (${fv})`);
+      await js("[...document.querySelectorAll('.cliente-linha')].find(l => l.querySelector('.nome').textContent === 'MUITAS ARTES').querySelector('.cc-expandir').click()");
+      const opcoes = await js("(() => { const l = [...document.querySelectorAll('.cliente-linha')].find(x => x.querySelector('.nome').textContent === 'MUITAS ARTES'); return [[...l.querySelectorAll('.cc-select-mkp option')].map(o => o.textContent).join(','), l.querySelector('.cc-mkp button').disabled, l.querySelector('.cc-bloco-corel').open, l.querySelector('.cc-bloco-arquivos').open]; })()");
+      conferir(opcoes[0] === 'Selecione a arte,frente.png,verso.jpg,capa.pdf' && opcoes[1] && !opcoes[2] && !opcoes[3], 'com várias artes precisa escolher uma; Corel e arquivos começam recolhidos');
+      await js("[...document.querySelectorAll('.cliente-linha')].find(l => l.querySelector('.nome').textContent === 'MUITAS ARTES').querySelector('.cc-bloco-corel summary').click()");
+      const fv = await js("(() => { const l = [...document.querySelectorAll('.cliente-linha')].find(x => x.querySelector('.nome').textContent === 'MUITAS ARTES'); return [...l.querySelectorAll('.cc-corel-controles select')].map(f => f.selectedOptions[0].textContent).join(' | '); })()");
+      conferir(fv === 'frente.png | verso.jpg', `Corel mantém os seletores de frente e verso já preenchidos (${fv})`);
       await js("[...document.querySelectorAll('#filtro-chips .chip')].find(b => b.textContent.startsWith('Prontas')).click()");
       conferir(await js("![...document.querySelectorAll('#pasta1-lista .cliente-linha .nome')].some(n => n.textContent === 'MUITAS ARTES') && [...document.querySelectorAll('#pasta1-lista .cliente-linha .nome')].some(n => n.textContent.startsWith('EXPRESSO'))"), 'o filtro "Prontas" esconde quem ainda precisa de arte e mostra quem está pronto');
       await js("[...document.querySelectorAll('#filtro-chips .chip')].find(b => b.textContent.startsWith('Todos')).click()");
@@ -569,6 +573,7 @@ app.on('browser-window-created', (_e, win) => {
       await js("document.getElementById('tab-pasta1').click()");
       await js("document.getElementById('atualizar-pasta1').click()");
       await ate("[...document.querySelectorAll('#pasta1-lista .cliente-linha .nome')].some(n => n.textContent === 'CLIENTE COM PDF')", 'cliente com PDF');
+      await js("(() => { const l = [...document.querySelectorAll('.cliente-linha')].find(x => x.querySelector('.nome').textContent === 'CLIENTE COM PDF'); l.querySelector('.cc-expandir').click(); l.querySelector('.cc-bloco-corel summary').click(); })()");
       const fvPdf = await js("(() => { const l = [...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(x => x.querySelector('.nome').textContent === 'CLIENTE COM PDF'); return [...l.querySelectorAll('.cc-fonte select')].map(s => s.selectedOptions[0].textContent).join(' | '); })()");
       conferir(fvPdf === 'arte.pdf — página 1 | arte.pdf — página 2', `PDF sozinho: frente é a página 1 e verso é a página 2 (${fvPdf})`);
       await js("[...document.querySelectorAll('#pasta1-lista .cliente-linha')].find(x => x.querySelector('.nome').textContent === 'CLIENTE COM PDF').querySelectorAll('button').forEach(b => { if (b.textContent.startsWith('Abrir no molde')) b.click(); })");
