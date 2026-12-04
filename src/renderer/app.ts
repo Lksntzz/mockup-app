@@ -1,3 +1,4 @@
+import type { ResultadoMover } from '../main/pasta-fluxo';
 import { vizinhosDaFila } from '../app/fila-clientes';
 import type { EstadoAgendaAberta } from '../app/aberta';
 import { iniciarConverte } from './converte';
@@ -1418,6 +1419,56 @@ function podeEditarCliente(c: Cliente): boolean {
   return c.etapa === 1 && c.situacao !== 'pronta-para-aprovar' && !c.chegando && fontesDoMkp(c).artes.length > 0;
 }
 
+// botões de mandar a pasta para a próxima etapa (com confirmação em 2 cliques); só quando os arquivos já terminaram de chegar
+function botaoDeEnviar(c: Cliente, rotulo: string, etapaDestino: string, mensagemOk: string, mover: () => Promise<ResultadoMover>): HTMLButtonElement {
+  const destinoTexto = c.grupo ? `${etapaDestino} / ${c.grupo}` : etapaDestino;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'primario';
+  const rotular = (texto: string) => {
+    b.textContent = texto;
+    b.setAttribute('aria-label', `${texto}: ${c.nome}`);
+  };
+  rotular(rotulo);
+  b.title = `Move a pasta do cliente para ${destinoTexto}`;
+  let pedindo = false;
+  let timer = 0;
+  const normal = () => {
+    pedindo = false;
+    rotular(rotulo);
+    b.classList.remove('confirmando');
+  };
+  b.addEventListener('click', () => {
+    if (!pedindo) {
+      pedindo = true;
+      rotular(`Confirmar: mover para ${destinoTexto}`);
+      b.classList.add('confirmando');
+      timer = window.setTimeout(normal, 6000);
+      return;
+    }
+    window.clearTimeout(timer);
+    b.disabled = true;
+    void mover().then(
+      async (r) => {
+        if (!r.ok) {
+          mensagem(r.motivo, true);
+          b.disabled = false;
+          normal();
+          return;
+        }
+        mensagem(mensagemOk);
+        await desenharPasta1();
+      },
+      (e) => {
+        mensagem(textoDoErro(e), true);
+        b.disabled = false;
+        normal();
+      },
+    );
+  });
+  return b;
+}
+
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
   linha.dataset.cliente = c.caminho;
@@ -1475,6 +1526,10 @@ function linhaDoCliente(c: Cliente): HTMLElement {
     rapido.setAttribute('aria-label', `${rapido.textContent}: ${c.nome}`);
     rapido.addEventListener('click', () => void abrirTrabalhoCliente(c));
     cabeca.append(rapido);
+  } else if (c.etapa === 1 && c.situacao === 'pronta-para-aprovar' && !c.chegando) {
+    const enviar = botaoDeEnviar(c, 'Enviar para Aprovar', '2 APROVAR', `${c.nome} enviada para Aprovar.`, () => api.fluxoMover(c.caminho));
+    enviar.classList.add('cc-rapido');
+    cabeca.append(enviar);
   }
   linha.append(cabeca, detalhe);
   expandir(clientesExpandidos.has(c.caminho));
@@ -1554,59 +1609,10 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       );
     });
   }
-  // botões de mandar a pasta para a próxima etapa (com confirmação em 2 cliques); só quando os arquivos já terminaram de chegar
-  const botaoDeEnviar = (rotulo: string, destinoTexto: string, mensagemOk: string, mover: () => Promise<{ ok: true } | { ok: false; motivo: string }>) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'primario';
-    b.textContent = rotulo;
-    b.title = `Move a pasta do cliente para ${destinoTexto}`;
-    let pedindo = false;
-    let timer = 0;
-    const normal = () => {
-      pedindo = false;
-      b.textContent = rotulo;
-      b.classList.remove('confirmando');
-    };
-    b.addEventListener('click', () => {
-      if (!pedindo) {
-        pedindo = true;
-        b.textContent = `Confirmar: mover para ${destinoTexto}`;
-        b.classList.add('confirmando');
-        timer = window.setTimeout(normal, 6000);
-        return;
-      }
-      window.clearTimeout(timer);
-      b.disabled = true;
-      void mover().then(
-        async (r) => {
-          if (!r.ok) {
-            mensagem(r.motivo, true);
-            b.disabled = false;
-            normal();
-            return;
-          }
-          mensagem(mensagemOk);
-          await desenharPasta1();
-        },
-        (e) => {
-          mensagem(textoDoErro(e), true);
-          b.disabled = false;
-          normal();
-        },
-      );
-    });
-    acoes.append(b);
-  };
-  const comGrupo = (pasta: string) => (c.grupo ? `${pasta} / ${c.grupo}` : pasta);
-  if (!c.chegando) {
-    if (c.etapa === 1 && c.situacao === 'pronta-para-aprovar') {
-      botaoDeEnviar('Enviar para Aprovar', comGrupo('2 APROVAR'), `${c.nome} enviada para Aprovar.`, () => api.fluxoMover(c.caminho));
-    } else if (c.etapa === 2) {
-      botaoDeEnviar('Enviar para Impressão', comGrupo('3 AGUARDA IMPRESSÃO'), `${c.nome} enviada para Aguarda impressão.`, () => api.fluxoAvancar(c.caminho));
-    } else if (c.etapa === 3) {
-      botaoDeEnviar('Marcar como finalizado', comGrupo('4 FINALIZADOS'), `${c.nome} enviada para Finalizados.`, () => api.fluxoAvancar(c.caminho));
-    }
+  if (!c.chegando && c.etapa === 2) {
+    acoes.append(botaoDeEnviar(c, 'Enviar para Impressão', '3 AGUARDA IMPRESSÃO', `${c.nome} enviada para Aguarda impressão.`, () => api.fluxoAvancar(c.caminho)));
+  } else if (!c.chegando && c.etapa === 3) {
+    acoes.append(botaoDeEnviar(c, 'Marcar como finalizado', '4 FINALIZADOS', `${c.nome} enviada para Finalizados.`, () => api.fluxoAvancar(c.caminho)));
   }
   // só oferece fazer o MKP enquanto ele ainda não está pronto; nomes MKP* já são o mockup pronto
   if (c.etapa === 1 && c.situacao !== 'pronta-para-aprovar') {
