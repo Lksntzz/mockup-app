@@ -1469,6 +1469,20 @@ function botaoDeEnviar(c: Cliente, rotulo: string, etapaDestino: string, mensage
   return b;
 }
 
+/** A ação rápida usa as mesmas transições e confirmação do fluxo de clientes. */
+function botaoDeAvancarCliente(c: Cliente): HTMLButtonElement | undefined {
+  if (c.chegando) return;
+  if (c.etapa === 1 && c.situacao === 'pronta-para-aprovar') {
+    return botaoDeEnviar(c, 'Enviar para Aprovar', '2 APROVAR', `${c.nome} enviada para Aprovar.`, () => api.fluxoMover(c.caminho));
+  }
+  if (c.etapa === 2) {
+    return botaoDeEnviar(c, 'Enviar para Impressão', '3 AGUARDA IMPRESSÃO', `${c.nome} enviada para Aguarda impressão.`, () => api.fluxoAvancar(c.caminho));
+  }
+  if (c.etapa === 3) {
+    return botaoDeEnviar(c, 'Marcar como finalizado', '4 FINALIZADOS', `${c.nome} enviada para Finalizados.`, () => api.fluxoAvancar(c.caminho));
+  }
+}
+
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
   linha.dataset.cliente = c.caminho;
@@ -1526,10 +1540,12 @@ function linhaDoCliente(c: Cliente): HTMLElement {
     rapido.setAttribute('aria-label', `${rapido.textContent}: ${c.nome}`);
     rapido.addEventListener('click', () => void abrirTrabalhoCliente(c));
     cabeca.append(rapido);
-  } else if (c.etapa === 1 && c.situacao === 'pronta-para-aprovar' && !c.chegando) {
-    const enviar = botaoDeEnviar(c, 'Enviar para Aprovar', '2 APROVAR', `${c.nome} enviada para Aprovar.`, () => api.fluxoMover(c.caminho));
-    enviar.classList.add('cc-rapido');
-    cabeca.append(enviar);
+  } else {
+    const avancar = botaoDeAvancarCliente(c);
+    if (avancar) {
+      avancar.classList.add('cc-rapido');
+      cabeca.append(avancar);
+    }
   }
   linha.append(cabeca, detalhe);
   expandir(clientesExpandidos.has(c.caminho));
@@ -1608,11 +1624,6 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         (e) => mensagem(textoDoErro(e), true),
       );
     });
-  }
-  if (!c.chegando && c.etapa === 2) {
-    acoes.append(botaoDeEnviar(c, 'Enviar para Impressão', '3 AGUARDA IMPRESSÃO', `${c.nome} enviada para Aguarda impressão.`, () => api.fluxoAvancar(c.caminho)));
-  } else if (!c.chegando && c.etapa === 3) {
-    acoes.append(botaoDeEnviar(c, 'Marcar como finalizado', '4 FINALIZADOS', `${c.nome} enviada para Finalizados.`, () => api.fluxoAvancar(c.caminho)));
   }
   // só oferece fazer o MKP enquanto ele ainda não está pronto; nomes MKP* já são o mockup pronto
   if (c.etapa === 1 && c.situacao !== 'pronta-para-aprovar') {
