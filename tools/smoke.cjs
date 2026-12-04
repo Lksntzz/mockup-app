@@ -23,7 +23,7 @@ let ultimasOpcoesDoDialogo = null;
 dialog.showOpenDialog = async (opcoes) =>
   (ultimasOpcoesDoDialogo = opcoes) && (opcoes && opcoes.properties && opcoes.properties.includes('openDirectory'))
     ? { canceled: false, filePaths: [pastaDoDialogo] }
-    : { canceled: false, filePaths: [arquivoDoDialogo] };
+    : arquivoDoDialogo ? { canceled: false, filePaths: [arquivoDoDialogo] } : { canceled: true, filePaths: [] };
 
 process.env.MOCKUP_RAIZES_BUSCA = '/tmp/smoke-busca/G'; // onde o app procura as pastas do fluxo no teste
 process.env.MOCKUP_VIGIA_MS = '1500'; // vigia da Pasta 1 rápido para o teste
@@ -61,10 +61,19 @@ app.on('browser-window-created', (_e, win) => {
       conferir(await js("document.getElementById('voltar').hidden"), 'na tela inicial não aparece o botão de voltar');
       conferir(await js("document.getElementById('em-andamento').hidden"), 'sem trabalhos em andamento a lista não aparece');
 
-      // clicar na área grande abre a escolha de arquivo
+      conferir(await js("!document.querySelector('#modelo-inicial-canvas').hidden && !document.querySelector('#painel').hidden"), 'o editor abre com o mockup de exemplo e o painel no mesmo layout');
+      conferir(await js("document.querySelector('#carregar-arte').textContent === 'Carregar arte' && document.querySelector('#exportar').disabled"), 'sem arte é possível carregar, mas não finalizar');
+
+      // clicar no botão do topo abre a escolha de arquivo
       await js("document.getElementById('carregar-arte').click()");
-      conferir(await ate("document.body.dataset.estado === 'pronto' && Number(document.body.dataset.previa) >= 1", 'PDF carregado'), 'clicar na área da tela inicial abriu o PDF e mostrou a prévia');
+      conferir(await ate("document.body.dataset.estado === 'pronto' && Number(document.body.dataset.previa) >= 1", 'PDF carregado'), 'Carregar arte abriu o PDF e mostrou a prévia');
+      conferir(await js("document.querySelector('#carregar-arte').textContent === 'Trocar arte' && document.querySelector('#modelo-inicial-canvas').hidden && !document.querySelector('#exportar').disabled"), 'o mesmo editor mostra Trocar arte e habilita Finalizar');
       await foto('2-pdf-aberto.png');
+      arquivoDoDialogo = null;
+      await js("document.getElementById('carregar-arte').click()");
+      conferir(await ate("!document.getElementById('carregar-arte').disabled && document.body.dataset.estado === 'pronto'", 'cancelar troca'), 'cancelar Trocar arte mantém o PDF atual no editor');
+      arquivoDoDialogo = pdfDoTrabalho;
+
       const n = await js("document.querySelectorAll('#lista .item').length");
       conferir(n === 5, `a lista tem 5 capas (tem ${n})`);
       conferir((await js("document.getElementById('mensagem').textContent")).includes('5 capas'), 'mensagem "5 capas carregadas"');

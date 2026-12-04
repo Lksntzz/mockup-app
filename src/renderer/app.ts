@@ -77,7 +77,7 @@ let info: InfoDaCapa[] = [];
 let padraoInicial: PadraoInicial | undefined;
 try { padraoInicial = lerPadraoInicial(localStorage.getItem(CHAVE_PADRAO_INICIAL)); } catch { /* sem armazenamento */ }
 let modeloDesenhado = false;
-let abrindoArteInicial = false;
+let trocandoArte = false;
 let contadorDePrevias = 0;
 let nomeDoPdf = '';
 let caminhoDoPdf = '';
@@ -128,7 +128,9 @@ function mensagem(texto: string, erro = false): void {
 
 /** Nome do PDF aberto e quantas capas ele tem, na faixa do arquivo. */
 function mostrarNomeDoPdf(nome: string, capas: number): void {
-  $('nome-pdf').textContent = nome;
+  const el = $('nome-pdf');
+  el.textContent = nome || 'Nenhuma arte carregada';
+  el.title = nome;
   $('capas-pdf').textContent = nome && capas > 0 ? `· ${capas === 1 ? '1 capa' : `${capas} capas`}` : '';
 }
 
@@ -140,14 +142,35 @@ function progresso(valor: number | null): void {
   void window.mockupApi.ocupado(valor !== null);
 }
 
+function atualizarControlesDoGerador(): void {
+  const e = document.body.dataset.estado;
+  const pronto = e === 'pronto';
+  const ocupado = trocandoArte || trocandoCliente || exportando;
+  const carregar = $<HTMLButtonElement>('carregar-arte');
+  carregar.disabled = ocupado || (e !== 'vazio' && !pronto);
+  carregar.textContent = caminhoDoPdf ? 'Trocar arte' : 'Carregar arte';
+  for (const id of ['voltar', 'salvar-app', 'exportar']) $<HTMLButtonElement>(id).disabled = ocupado || !pronto;
+  for (const id of ['palco', 'coluna-capas', 'painel-conteudo']) $(id).inert = ocupado || e === 'carregando';
+}
+
 function definirEstado(e: 'carregando-pacote' | 'vazio' | 'carregando' | 'pronto'): void {
   document.body.dataset.estado = e;
-  $('vazio').hidden = e === 'pronto';
-  $('previa').hidden = e !== 'pronto';
-  $('painel').hidden = e !== 'pronto';
-  $('voltar').hidden = e !== 'pronto';
-  $('abas').hidden = e !== 'pronto';
-  $<HTMLButtonElement>('carregar-arte').disabled = e !== 'vazio' || abrindoArteInicial;
+  const pronto = e === 'pronto';
+  $('previa').hidden = !pronto;
+  $('modelo-inicial-canvas').hidden = pronto || !modeloDesenhado;
+  $('modelo-inicial-status').hidden = pronto || modeloDesenhado;
+  $('selo-exemplo').hidden = pronto;
+  $('painel-inicial').hidden = pronto;
+  $('painel-trabalho').hidden = !pronto;
+  $('titulo-capa').hidden = !pronto;
+  $('lista').hidden = !pronto;
+  $('capas-vazias').hidden = pronto;
+  if (e !== 'vazio') $('em-andamento').hidden = true;
+  $('voltar').hidden = !pronto;
+  $('abas').hidden = !pronto;
+  $('dica-previa').textContent = pronto
+    ? 'Arraste na prévia para posicionar a arte. Use os cantos ou a roda do mouse para ajustar o zoom.'
+    : 'Arraste um PDF, PNG ou JPG aqui ou clique em Carregar arte.';
   if (e === 'vazio') atualizarModeloInicial();
   desenharFilaCliente();
 }
@@ -161,7 +184,7 @@ function atualizarModeloInicial(): void {
   $('modelo-limpar-padrao').hidden = !padraoInicial;
   if (!pacote || modeloDesenhado) return;
   try {
-    pintar(canvas, desenharModelo(pacote, padraoInicial));
+    pintar(canvas, desenharModelo(pacote, padraoInicial), 2);
     modeloDesenhado = true;
     canvas.hidden = false;
     status.hidden = true;
@@ -747,14 +770,14 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
   if (!pacote) return;
   const { nome, bytes, caminho } = arquivo;
   paginaInteiraAtual = paginaInteiraEm.has(caminho);
-  if (retomada) trabalhos.remover(caminho); // o histórico manda: parte das cores salvas, não do que estava na memória
-  const salvo = trabalhos.buscar(caminho);
+  // Para reabrir pelo Histórico, as escolhas salvas têm preferência sobre a memória.
+  const salvo = retomada ? undefined : trabalhos.buscar(caminho);
   if (salvo) {
     await retomar(salvo.caminho);
     mensagem('Retomando de onde você parou.');
     return;
   }
-  const antes = 'vazio';
+  const anterior = caminhoDoPdf;
   definirEstado('carregando');
   mensagem('Lendo o PDF…');
   progresso(0);
@@ -776,35 +799,38 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
       });
     } else {
       const doc = await openPdf(bytes);
-      const paginas = capaPageNumbers(doc.pageCount);
-      if (paginas.length === 0) throw new PdfError('corrupt', 'O PDF não tem páginas.');
-      const temContraCapa = !!pacote.pack.backArt;
-      for (const [i, n] of paginas.entries()) {
-        mensagem(`Lendo a capa ${i + 1} de ${paginas.length}…`);
-        progresso(i / paginas.length);
-        await proximoQuadro();
-        // a arte é a imagem de cima da página (em PDFs com fundo esticado + arte menor, é só a menor)
-        const medida: { pixels?: { largura: number; altura: number }; semMedida?: 'corel' | 'sem-imagem' } = {};
-        const recortada = await lerArteDaPagina(doc, n, 1200, medida);
-        const proporcao = recortada.width / recortada.height;
-        novaInfo.push({
-          pagina: n,
-          pixels: medida.pixels,
-          pixelsEstimados: medida.pixels ? true : undefined,
-          semMedida: medida.semMedida,
-          semVerso: n + 1 > doc.pageCount,
-          avisoProporcao: Math.abs(proporcao / razaoDaCapa - 1) > TOLERANCIA_DE_PROPORCAO,
-        });
-        artes.push(containPad(recortada, razaoDaCapa));
-        // a página par seguinte é o verso: vai para a contra capa
-        // (guardada na proporção da capa: serve de face grande no mockup do verso e é recortada para a contra capa na frente)
-        if (temContraCapa && n + 1 <= doc.pageCount) {
-          versos.push(containPad(await lerArteDaPagina(doc, n + 1), razaoDaCapa));
-        } else {
-          versos.push(null);
+      try {
+        const paginas = capaPageNumbers(doc.pageCount);
+        if (paginas.length === 0) throw new PdfError('corrupt', 'O PDF não tem páginas.');
+        const temContraCapa = !!pacote.pack.backArt;
+        for (const [i, n] of paginas.entries()) {
+          mensagem(`Lendo a capa ${i + 1} de ${paginas.length}…`);
+          progresso(i / paginas.length);
+          await proximoQuadro();
+          // a arte é a imagem de cima da página (em PDFs com fundo esticado + arte menor, é só a menor)
+          const medida: { pixels?: { largura: number; altura: number }; semMedida?: 'corel' | 'sem-imagem' } = {};
+          const recortada = await lerArteDaPagina(doc, n, 1200, medida);
+          const proporcao = recortada.width / recortada.height;
+          novaInfo.push({
+            pagina: n,
+            pixels: medida.pixels,
+            pixelsEstimados: medida.pixels ? true : undefined,
+            semMedida: medida.semMedida,
+            semVerso: n + 1 > doc.pageCount,
+            avisoProporcao: Math.abs(proporcao / razaoDaCapa - 1) > TOLERANCIA_DE_PROPORCAO,
+          });
+          artes.push(containPad(recortada, razaoDaCapa));
+          // a página par seguinte é o verso: vai para a contra capa
+          // (guardada na proporção da capa: serve de face grande no mockup do verso e é recortada para a contra capa na frente)
+          if (temContraCapa && n + 1 <= doc.pageCount) {
+            versos.push(containPad(await lerArteDaPagina(doc, n + 1), razaoDaCapa));
+          } else {
+            versos.push(null);
+          }
         }
+      } finally {
+        await doc.close().catch(() => undefined);
       }
-      await doc.close();
     }
     estado = createState(pacote.pack, artes, versos);
     if (!retomada) estado = aplicarPadraoInicial(estado, padraoInicial);
@@ -841,8 +867,10 @@ async function abrirPdf(arquivo: ArquivoPdf, retomada?: Retomada): Promise<void>
     pedirPrevia();
   } catch (e) {
     progresso(null);
+    // Uma importação inválida não tira o arquivo anterior do editor.
+    if (anterior && trabalhos.buscar(anterior)) await retomar(anterior);
+    else irParaInicio();
     mensagem(textoDoErro(e), true);
-    definirEstado(antes);
   }
 }
 
@@ -1032,7 +1060,7 @@ function desenharEmAndamento(): void {
         }),
       );
     }
-    $('em-andamento').hidden = alvo.childElementCount === 0;
+    $('em-andamento').hidden = document.body.dataset.estado !== 'vazio' || alvo.childElementCount === 0;
   };
   desenhar([]);
   void filaRascunho
@@ -1144,6 +1172,9 @@ async function registrarNoHistorico(geradas: number, finalizado = false): Promis
 }
 
 async function editarDoHistorico(entrada: EntradaHistorico, trocarPdf: boolean): Promise<void> {
+  if (trocandoArte || trocandoCliente || exportando || document.body.dataset.estado === 'carregando') return;
+  trocandoArte = true;
+  atualizarControlesDoGerador();
   try {
     let arquivo: ArquivoPdf | null = null;
     if (!trocarPdf) {
@@ -1155,6 +1186,8 @@ async function editarDoHistorico(entrada: EntradaHistorico, trocarPdf: boolean):
     }
     if (!arquivo) arquivo = await api.escolherPdf();
     if (!arquivo) return;
+    guardarAtual();
+    await salvarAntesDeTrocar();
     mostrarAba('novo');
     // trocando a arte, o zoom/posição de antes não serve para a arte nova: só as cores são mantidas
     await abrirPdf(arquivo, {
@@ -1166,6 +1199,9 @@ async function editarDoHistorico(entrada: EntradaHistorico, trocarPdf: boolean):
     });
   } catch (e) {
     mensagem(textoDoErro(e), true);
+  } finally {
+    trocandoArte = false;
+    desenharFilaCliente();
   }
 }
 
@@ -1238,6 +1274,7 @@ function mostrarFerramenta(f: Ferramenta, gravar = true): void {
   else {
     document.querySelector<HTMLElement>('.area')!.hidden = true;
     $('paginas').hidden = true;
+    $('barra-gerador').hidden = true;
   }
   if (gravar) void api.ferramentaGravar(f).catch(() => undefined);
 }
@@ -1252,6 +1289,7 @@ function mostrarAba(aba: AbaDoMkp): void {
   const pagina = aba !== 'novo';
   document.querySelector<HTMLElement>('.area')!.hidden = pagina;
   $('paginas').hidden = !pagina;
+  $('barra-gerador').hidden = pagina;
   $('historico').hidden = aba !== 'historico';
   $('pasta1').hidden = aba !== 'pasta1';
   $('config').hidden = aba !== 'config';
@@ -1406,16 +1444,19 @@ document.addEventListener('keydown', (e) => {
 
 function desenharQualidade(): void {
   const el = $('qualidade');
+  const selo = $('qualidade-selo');
+  const conteudo = $('qualidade-detalhe');
   const dados = estado ? info[estado.selecionada] : undefined;
   if (!designer.designer || !dados) {
     el.hidden = true;
     return;
   }
   el.hidden = false;
-  el.replaceChildren();
+  conteudo.replaceChildren();
   if (!dados.pixels) {
     el.className = 'qualidade';
-    el.textContent =
+    selo.textContent = 'Qualidade não medida';
+    conteudo.textContent =
       dados.semMedida === 'corel'
         ? 'PDF exportado do Corel: a qualidade não é medida. Confira a arte original.'
         : 'Não encontrei uma imagem grande nesta página (pode ser vetorial ou várias imagens pequenas): a qualidade não foi medida. Confira a arte original.';
@@ -1423,8 +1464,6 @@ function desenharQualidade(): void {
   }
   const r = avaliarQualidade(dados.pixels, AREA_PADRAO_MM, LIMITES_PADRAO);
   el.className = `qualidade ${r.nivel}`;
-  const selo = document.createElement('div');
-  selo.className = 'selo';
   selo.textContent = r.nivel === 'boa' ? 'Qualidade boa' : r.nivel === 'limite' ? 'No limite: pode serrilhar' : 'Baixa: vai serrilhar';
   const detalhe = document.createElement('div');
   detalhe.textContent = `${dados.pixels.largura} × ${dados.pixels.altura} px · cerca de ${Math.round(r.dpi)} DPI em ${AREA_PADRAO_MM.largura} × ${AREA_PADRAO_MM.altura} mm`;
@@ -1433,7 +1472,7 @@ function desenharQualidade(): void {
   nota.textContent = dados.pixelsEstimados
     ? 'Estimativa pela imagem da página do PDF. O tamanho da área e os limites ainda não foram calibrados.'
     : 'Estimativa: o tamanho da área e os limites ainda não foram calibrados.';
-  el.append(selo, detalhe, nota);
+  conteudo.append(detalhe, nota);
   if (r.nivel !== 'boa') {
     const botao = document.createElement('button');
     botao.type = 'button';
@@ -1445,7 +1484,7 @@ function desenharQualidade(): void {
         () => mensagem('Não consegui copiar o texto.', true),
       );
     });
-    el.append(botao);
+    conteudo.append(botao);
   }
 }
 
@@ -1979,6 +2018,7 @@ function clienteAtual(): Cliente | undefined {
 }
 
 function desenharFilaCliente(): void {
+  atualizarControlesDoGerador();
   const atual = clienteAtual();
   const visivel = !!atual && designer.designer && $('paginas').hidden
     && ferramentaAtual === 'mkp' && document.body.dataset.estado === 'pronto';
@@ -1989,7 +2029,7 @@ function desenharFilaCliente(): void {
   if (!atual || !visivel) return;
   const clientes = filaDosClientes();
   const vizinhos = vizinhosDaFila(clientes, atual.caminho);
-  const bloqueado = trocandoCliente || exportando;
+  const bloqueado = trocandoArte || trocandoCliente || exportando;
   $<HTMLButtonElement>('cliente-anterior').disabled = bloqueado || !vizinhos.anterior;
   $<HTMLButtonElement>('cliente-proximo').disabled = bloqueado || !vizinhos.proximo;
   $('fila-toggle').setAttribute('aria-expanded', String(!fila.hidden));
@@ -2016,10 +2056,10 @@ function desenharFilaCliente(): void {
 }
 
 async function abrirTrabalhoCliente(c: Cliente, caminho?: string): Promise<void> {
-  if (trocandoCliente || exportando || !podeEditarCliente(c)
+  if (trocandoArte || trocandoCliente || exportando || !podeEditarCliente(c)
     || document.body.dataset.estado === 'carregando' || !pacote) return;
   trocandoCliente = true;
-  for (const id of ['painel', 'lista', 'abas']) $(id).inert = true;
+  desenharFilaCliente();
   const anterior = caminhoDoPdf;
   const naLista = !$('pasta1').hidden;
   if (naLista) rolagemClientes = $('paginas').scrollTop;
@@ -2048,7 +2088,6 @@ async function abrirTrabalhoCliente(c: Cliente, caminho?: string): Promise<void>
       await abrirPdf(arquivo, !trabalhos.buscar(destino) && r ? r : undefined);
       if (document.body.dataset.estado !== 'pronto' || caminhoDoPdf !== destino) {
         const erro = $('mensagem').textContent || 'Não consegui abrir a arte.';
-        if (anterior && trabalhos.buscar(anterior)) await retomar(anterior);
         if (naLista) mostrarAba('pasta1');
         mensagem(erro, true);
         return;
@@ -2060,7 +2099,6 @@ async function abrirTrabalhoCliente(c: Cliente, caminho?: string): Promise<void>
     mensagem(e instanceof Error ? e.message : String(e), true);
   } finally {
     trocandoCliente = false;
-    for (const id of ['painel', 'lista', 'abas']) $(id).inert = false;
     desenharFilaCliente();
   }
 }
@@ -2376,40 +2414,57 @@ $('salvo-aprovar').addEventListener('click', () => {
   );
 });
 
-async function abrirArteInicial(selecionar: () => Promise<ArquivoPdf | null>): Promise<void> {
-  if (document.body.dataset.estado !== 'vazio' || abrindoArteInicial || trocandoCliente || exportando) return;
-  abrindoArteInicial = true;
-  const botao = $<HTMLButtonElement>('carregar-arte');
-  botao.disabled = true;
+async function carregarArte(selecionar: () => Promise<ArquivoPdf | null>): Promise<void> {
+  const e = document.body.dataset.estado;
+  if (ferramentaAtual !== 'mkp' || abaDoMkp !== 'novo' ||
+      (e !== 'vazio' && e !== 'pronto') || trocandoArte || trocandoCliente || exportando) return;
+  trocandoArte = true;
+  desenharFilaCliente();
   try {
     const arquivo = await selecionar();
-    if (!arquivo || document.body.dataset.estado !== 'vazio') return;
-    // Se o operador escolheu uma arte que já tinha rascunho, restaurar esse trabalho.
+    if (!arquivo || arquivo.caminho === caminhoDoPdf) return;
+    guardarAtual();
+    // Não troca de arquivo se não conseguir gravar o rascunho atual.
+    try {
+      await salvarAntesDeTrocar();
+    } catch {
+      mensagem('Não consegui guardar o rascunho. A arte continua aberta.', true);
+      return;
+    }
     await filaRascunho;
     const rascunho = trabalhos.buscar(arquivo.caminho)
       ? undefined : (await api.listarRascunhos()).find(r => r.caminho === arquivo.caminho);
-    if (document.body.dataset.estado !== 'vazio') return;
     mostrarAba('novo');
     await abrirPdf(arquivo, rascunho);
   } catch (e) {
     mensagem(textoDoErro(e), true);
   } finally {
-    abrindoArteInicial = false;
-    botao.disabled = document.body.dataset.estado !== 'vazio';
+    trocandoArte = false;
+    desenharFilaCliente();
   }
 }
-$('carregar-arte').addEventListener('click', () => void abrirArteInicial(() => api.escolherPdf()));
+$('carregar-arte').addEventListener('click', () => void carregarArte(() => api.escolherPdf()));
 $('salvar-padrao-inicial').addEventListener('click', () => {
-  if (!estado || document.body.dataset.estado !== 'pronto' || trocandoCliente || exportando) return;
+  if (!estado || document.body.dataset.estado !== 'pronto' || trocandoArte || trocandoCliente || exportando) return;
   const capa = estado.capas[estado.selecionada];
   if (capa) salvarPadraoInicial(capturarPadraoInicial(capa));
 });
 $('modelo-limpar-padrao').addEventListener('click', () => salvarPadraoInicial(undefined));
-$('voltar').addEventListener('click', () => {
-  if (trocandoCliente || exportando) return;
-  guardarAtual();
-  mensagem('');
-  irParaInicio();
+$('voltar').addEventListener('click', async () => {
+  if (trocandoArte || trocandoCliente || exportando) return;
+  trocandoArte = true;
+  desenharFilaCliente();
+  try {
+    guardarAtual();
+    await salvarAntesDeTrocar();
+    mensagem('');
+    irParaInicio();
+  } catch {
+    mensagem('Não consegui guardar o rascunho. A arte continua aberta.', true);
+  } finally {
+    trocandoArte = false;
+    desenharFilaCliente();
+  }
 });
 $('copiar').addEventListener('click', () => {
   if (!estado) return;
@@ -2453,14 +2508,14 @@ for (const id of IDS_SAIDAS) {
 
 // Salvar: guarda o trabalho no Histórico (cores e ajustes), sem gerar imagem nem criar a pasta MKP.
 $('salvar-app').addEventListener('click', async () => {
-  if (!estado || trocandoCliente || exportando) return;
+  if (!estado || trocandoArte || trocandoCliente || exportando) return;
   guardarAtual();
   await registrarNoHistorico(0);
   mensagem('Trabalho salvo no app. Você encontra ele na aba Histórico.');
 });
 
 $('exportar').addEventListener('click', async () => {
-  if (!estado || !pacote || trocandoCliente || exportando) return;
+  if (!estado || !pacote || trocandoArte || trocandoCliente || exportando) return;
   const botao = $<HTMLButtonElement>('exportar');
   if (agendaAberta.marcada()) {
     // avisa antes de criar a pasta MKP: sem o PDF do miolo a agenda aberta não sai
@@ -2552,28 +2607,22 @@ $('exportar').addEventListener('click', async () => {
   }
 });
 
-for (const tipo of ['dragenter', 'dragover']) {
+for (const tipo of ['dragenter', 'dragover'] as const) {
   document.addEventListener(tipo, (e) => {
     e.preventDefault();
-    document.body.classList.add('arrastando');
+    if (ferramentaAtual === 'mkp' && abaDoMkp === 'novo' && e.dataTransfer?.types.includes('Files')) {
+      document.body.classList.add('arrastando');
+    }
   });
 }
 for (const tipo of ['dragleave', 'drop']) {
   document.addEventListener(tipo, () => document.body.classList.remove('arrastando'));
 }
-document.addEventListener('drop', async (e) => {
+document.addEventListener('drop', (e) => {
   e.preventDefault();
-  // com a aba Anúncios na tela, um PDF solto fora da área dela não pode ir parar escondido na aba MKP
-  if (!$('anuncios').hidden) return;
-  // dentro do Converte o arquivo solto é tratado pela tela do Converte (Tarefa 8), nunca como PDF do MKP
-  if (ferramentaAtual === 'converte') return;
+  // O drop pertence ao editor só quando ele está na tela.
   const arquivo = e.dataTransfer?.files[0];
-  if (!arquivo) return;
-  if (document.body.dataset.estado !== 'vazio') {
-    mensagem('Volte ao início para abrir outro PDF.', true);
-    return;
-  }
-  await abrirArteInicial(() => api.lerPdf(api.caminhoDoArquivo(arquivo)));
+  if (arquivo) void carregarArte(() => api.lerPdf(api.caminhoDoArquivo(arquivo)));
 });
 
 function mostrarAtualizacao(e: EstadoAtualizacao): void {
