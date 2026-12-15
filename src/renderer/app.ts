@@ -13,7 +13,8 @@ import { aplicarAjustes, ajustesDoEstado, aplicarEscolhas, contarIgnoradas, desc
 import { copyToAll, createState, select, setAjuste, setColor, type AppState, type CapaState } from '../app/state';
 import { abasVisiveis, ROTULOS, vizinha, type Modo } from '../app/abas';
 import { escolhasDoVerso, paraRazao } from '../app/verso';
-import { fontesDaArte, frenteEVersoPadrao, rotuloDaFonte, type Fonte } from '../app/frente-verso';
+import { analisarFrenteEVerso, fontesDaArte, frenteEVersoPadrao, rotuloDaFonte, type Fonte } from '../app/frente-verso';
+import { pdfsNovos, textoDoEstadoPdf, type EstadoPdf } from '../app/pdf-estado';
 
 /** Quantas páginas cada PDF do cliente tem (lido uma vez por arquivo), para o seletor só mostrar páginas que existem. */
 const paginasDosPdfs = new Map<string, number>();
@@ -1701,6 +1702,71 @@ function botaoDeAvancarCliente(c: Cliente): HTMLButtonElement | undefined {
   }
 }
 
+/** "Gerar PDF (Corel)" em andamento por cliente (caminho da pasta). Fica fora da lista para sobreviver quando ela é redesenhada. */
+const estadosPdf = new Map<string, EstadoPdf>();
+let relogioPdf: number | undefined;
+let ultimaChecagemPdf = 0;
+
+/** Mostra o estado do PDF no cartão do cliente: no cabeçalho (mesmo recolhido) e nos detalhes. */
+function pintarEstadoPdf(linha: HTMLElement): void {
+  const caminho = linha.dataset.cliente ?? '';
+  const e = estadosPdf.get(caminho);
+  const chip = linha.querySelector<HTMLElement>('.cc-pdf-chip');
+  const faixa = linha.querySelector<HTMLElement>('.cc-pdf-estado');
+  const r = e ? textoDoEstadoPdf(e, Date.now()) : undefined;
+  if (chip) {
+    chip.hidden = !r;
+    chip.className = `cc-pdf-chip ${r?.tom ?? ''}`.trim();
+    const tempoPdf = /(\d+:\d{2})\.?$|(\d+:\d{2})\)/.exec(r?.texto ?? '');
+    chip.textContent = !r ? '' : r.tom === 'ok' ? 'PDF pronto' : r.tom === 'erro' ? 'PDF com erro' : r.tom === 'aviso' ? 'PDF demorando' : `Gerando PDF ${tempoPdf?.[1] ?? tempoPdf?.[2] ?? ''}`.trim();
+    chip.title = r?.texto ?? '';
+  }
+  if (faixa) {
+    faixa.hidden = !r;
+    faixa.className = `cc-pdf-estado ${r?.tom ?? ''}`.trim();
+    faixa.setAttribute('role', r?.tom === 'erro' ? 'alert' : 'status');
+    const texto = faixa.querySelector('.cc-pdf-texto');
+    if (texto) texto.textContent = r?.texto ?? '';
+    const fechar = faixa.querySelector<HTMLElement>('.cc-pdf-fechar');
+    if (fechar) fechar.hidden = !e || e.fase === 'gerando';
+  }
+  const gerar = linha.querySelector<HTMLButtonElement>('.cc-gerar-pdf');
+  if (gerar) gerar.disabled = e?.fase === 'gerando';
+}
+
+function pintarTodosOsEstadosPdf(): void {
+  document.querySelectorAll<HTMLElement>('.cliente-linha').forEach(pintarEstadoPdf);
+}
+
+/** Um relógio só: atualiza o cronômetro a cada segundo e, a cada 3 s, olha a pasta para ver se o PDF já apareceu. Para sozinho quando não há PDF em andamento. */
+function ligarRelogioPdf(): void {
+  if (relogioPdf !== undefined) return;
+  relogioPdf = window.setInterval(() => {
+    const agora = Date.now();
+    for (const [caminho, e] of estadosPdf) if (e.fase === 'pronto' && agora > e.ate) estadosPdf.delete(caminho);
+    pintarTodosOsEstadosPdf();
+    const gerando = [...estadosPdf.entries()].filter(([, e]) => e.fase === 'gerando');
+    if (estadosPdf.size === 0) {
+      window.clearInterval(relogioPdf);
+      relogioPdf = undefined;
+      return;
+    }
+    if (gerando.length > 0 && agora - ultimaChecagemPdf >= 3000) {
+      ultimaChecagemPdf = agora;
+      void api.clientesListar().then((r) => {
+        for (const [caminho, e] of gerando) {
+          const atual = estadosPdf.get(caminho);
+          if (!atual || atual.fase !== 'gerando' || atual !== e) continue;
+          const cliente = r.clientes.find((c) => c.caminho === caminho);
+          const novo = cliente ? pdfsNovos(e.antes, cliente.arquivos)[0] : undefined;
+          if (novo) estadosPdf.set(caminho, { ...e, novo });
+        }
+        pintarTodosOsEstadosPdf();
+      }, () => undefined);
+    }
+  }, 1000);
+}
+
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
   linha.dataset.cliente = c.caminho;
@@ -1737,6 +1803,10 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   qtd.className = 'cc-quantidade';
   qtd.textContent = `${total} ${total === 1 ? 'arte' : 'artes'}`;
   toggle.append(qtd);
+  const chipPdf = document.createElement('span');
+  chipPdf.className = 'cc-pdf-chip';
+  chipPdf.hidden = true;
+  toggle.append(chipPdf);
   const detalhe = document.createElement('div');
   detalhe.className = 'cc-detalhes';
   const expandir = (aberto: boolean): void => {
@@ -1770,6 +1840,7 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   }
   linha.append(cabeca, detalhe);
   expandir(clientesExpandidos.has(c.caminho));
+  pintarEstadoPdf(linha);
   return linha;
 }
 
@@ -1793,6 +1864,21 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
   if (c.voltou) aviso(`Voltou da Pasta ${c.voltou.de} para a Pasta ${c.voltou.para} (alguém moveu a pasta)`, 'alterado');
   if (c.alteradoDepoisDoEnvio) aviso('Alterado depois do envio: confira com a admin', 'alterado');
   if (avisos.childElementCount > 0) linha.append(avisos);
+  const faixaPdf = document.createElement('div');
+  faixaPdf.className = 'cc-pdf-estado';
+  faixaPdf.hidden = true;
+  const textoPdf = document.createElement('span');
+  textoPdf.className = 'cc-pdf-texto';
+  const fecharPdf = document.createElement('button');
+  fecharPdf.type = 'button';
+  fecharPdf.className = 'discreto cc-pdf-fechar';
+  fecharPdf.textContent = 'Fechar';
+  fecharPdf.addEventListener('click', () => {
+    estadosPdf.delete(c.caminho);
+    pintarTodosOsEstadosPdf();
+  });
+  faixaPdf.append(textoPdf, fecharPdf);
+  linha.append(faixaPdf);
 
   // 4) ações
   const acoes = document.createElement('div');
@@ -1942,6 +2028,27 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         };
         const frenteEscolhida = seletor('Frente do molde', () => padrao.frente, '(sem arte)');
         const versoEscolhido = seletor('Verso do molde', () => padrao.verso, '(sem arte: criar depois)');
+        // diz como o app escolheu: pelo nome (confiável), pela ordem das páginas, ou por palpite (o designer confere)
+        const dicaEscolha = document.createElement('p');
+        dicaEscolha.className = 'cc-dica-escolha';
+        const mostrarDicaEscolha = () => {
+          const { certeza } = analisarFrenteEVerso(doCliente, paginasDosPdfs);
+          const [texto, aviso] =
+            certeza === 'nome' ? ['Frente e verso reconhecidos pelo nome dos arquivos.', false]
+            : certeza === 'ordem' ? ['PDF: página 1 na frente e página 2 no verso.', false]
+            : certeza === 'palpite' ? ['Confira: não achei "capa" ou "contra capa" no nome, escolhi pela ordem alfabética.', true]
+            : ['', false];
+          dicaEscolha.textContent = texto;
+          dicaEscolha.hidden = !texto;
+          dicaEscolha.classList.toggle('aviso', aviso);
+        };
+        mostrarDicaEscolha();
+        preenchedores.push(mostrarDicaEscolha);
+        grupoCorel.addEventListener('change', () => {
+          // a escolha deixou de ser a do app: a dica não vale mais
+          dicaEscolha.hidden = true;
+        });
+        grupoCorel.append(dicaEscolha);
         carregarPaginasNoCorel = () => {
           if (!doCliente.some((a) => /\.pdf$/i.test(a) && !paginasDosPdfs.has(a))) return;
           carregarPaginasNoCorel = undefined;
@@ -1995,22 +2102,34 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
           })();
         });
       }
-      botao('Gerar PDF (Corel)', 'secundario', 'Manda o Corel salvar o PDF do documento aberto, na pasta do cliente', (ev) => {
-        const b = ev.currentTarget as HTMLButtonElement;
-        b.disabled = true;
-        mensagem('Gerando o PDF no Corel…');
+      const gerarPdf = botao('Gerar PDF (Corel)', 'secundario', 'Manda o Corel salvar o PDF do documento aberto, na pasta do cliente', () => {
+        if (estadosPdf.get(c.caminho)?.fase === 'gerando') return;
+        estadosPdf.set(c.caminho, { fase: 'gerando', inicio: Date.now(), antes: [...c.arquivos] });
+        ultimaChecagemPdf = 0;
+        ligarRelogioPdf();
+        pintarTodosOsEstadosPdf();
         void api.corelGerarPdf(c.caminho).then(
           (r) => {
-            b.disabled = false;
-            mensagem(r.ok ? 'PDF gerado. Ele já aparece na lista como PDF do Corel.' : r.motivo, !r.ok);
-            if (r.ok) void desenharPasta1();
+            const atual = estadosPdf.get(c.caminho);
+            if (r.ok) {
+              estadosPdf.set(c.caminho, { fase: 'pronto', nome: (atual?.fase === 'gerando' && atual.novo) || 'salvo na pasta do cliente', ate: Date.now() + 90_000 });
+              mensagem('PDF gerado. Ele já aparece na lista como PDF do Corel.');
+              void desenharPasta1().then(pintarTodosOsEstadosPdf);
+            } else {
+              estadosPdf.set(c.caminho, { fase: 'erro', motivo: r.motivo });
+              mensagem(r.motivo, true);
+            }
+            pintarTodosOsEstadosPdf();
           },
           (e) => {
-            b.disabled = false;
+            estadosPdf.set(c.caminho, { fase: 'erro', motivo: textoDoErro(e) });
             mensagem(textoDoErro(e), true);
+            pintarTodosOsEstadosPdf();
           },
         );
       });
+      gerarPdf.classList.add('cc-gerar-pdf');
+      gerarPdf.disabled = estadosPdf.get(c.caminho)?.fase === 'gerando';
       destino = grupoMkp;
       fazerMkp = botao('Fazer MKP', 'primario', 'Abre a arte escolhida no gerador de MKP', () => {
         if (escolhida) void abrirTrabalhoCliente(c, escolhida);

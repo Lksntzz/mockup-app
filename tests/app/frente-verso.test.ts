@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { fontesDaArte, frenteEVersoPadrao, rotuloDaFonte } from '../../src/app/frente-verso';
+import { analisarFrenteEVerso, fontesDaArte, frenteEVersoPadrao, rotuloDaFonte } from '../../src/app/frente-verso';
 
 const f = (caminho: string, pagina?: number) => (pagina ? { caminho, pagina } : { caminho });
 
@@ -52,3 +52,34 @@ describe('PDFs com 1 página (sem opção duplicada ou inexistente)', () => {
   });
 });
 
+
+describe('contra capa e frente pelo nome', () => {
+  test('"Contra capa" e "Contracapa" são o verso, mesmo vindo antes na ordem alfabética', () => {
+    expect(frenteEVersoPadrao(['/c/Contra capa.png', '/c/Frente.png'])).toEqual({ frente: f('/c/Frente.png'), verso: f('/c/Contra capa.png') });
+    expect(frenteEVersoPadrao(['/c/contracapa.jpg', '/c/capa.jpg'])).toEqual({ frente: f('/c/capa.jpg'), verso: f('/c/contracapa.jpg') });
+  });
+  test('com três imagens, escolhe a frente pelo nome (capa/frente) e não a primeira da ordem', () => {
+    expect(frenteEVersoPadrao(['/c/a-extra.png', '/c/Capa.png', '/c/Contra capa.png'])).toEqual({ frente: f('/c/Capa.png'), verso: f('/c/Contra capa.png') });
+  });
+  test('acento e maiúscula não atrapalham ("TRÁS", "Back")', () => {
+    expect(frenteEVersoPadrao(['/c/Frente.png', '/c/ARTE TRÁS.png']).verso).toEqual(f('/c/ARTE TRÁS.png'));
+  });
+});
+
+describe('analisarFrenteEVerso: quanta certeza o app tem', () => {
+  test('nome reconhecido nos dois lados: "nome"', () => {
+    expect(analisarFrenteEVerso(['/c/Capa.png', '/c/Contra capa.png']).certeza).toBe('nome');
+  });
+  test('duas imagens e uma só tem pista no nome: "nome" (a outra só pode ser o lado oposto)', () => {
+    expect(analisarFrenteEVerso(['/c/arte.png', '/c/arte verso.png']).certeza).toBe('nome');
+  });
+  test('sem pista nenhuma: "palpite" (ordem alfabética), para o designer conferir', () => {
+    expect(analisarFrenteEVerso(['/c/2.png', '/c/1.png']).certeza).toBe('palpite');
+    expect(analisarFrenteEVerso(['/c/a.png', '/c/b.png', '/c/c.png']).certeza).toBe('palpite');
+  });
+  test('PDF: página 1 e 2 são "ordem"; nada escolhido é "nenhuma"; uma arte só é "nome"-neutra "unica"', () => {
+    expect(analisarFrenteEVerso(['/c/arte.pdf']).certeza).toBe('ordem');
+    expect(analisarFrenteEVerso([]).certeza).toBe('nenhuma');
+    expect(analisarFrenteEVerso(['/c/arte.png']).certeza).toBe('unica');
+  });
+});

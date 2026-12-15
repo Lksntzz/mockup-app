@@ -91,3 +91,10 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 1. Na aba **Cliente**, expanda um trabalho que precisa de MKP. A escolha da arte e **Fazer MKP** ficam em primeiro lugar; com várias artes, é preciso selecionar a certa.
 2. Abra **Preparar arte no Corel** para ver Frente, Verso e os botões do Corel. Abra **Arquivos e prévias** para ver os mockups e abrir PDF/CDR. Os arquivos de backup ficam identificados.
 3. Atualize a lista e confira que a seleção da arte e os blocos abertos continuam. Confira também **Enviar para Aprovar**, **Enviar para Impressão** e **Marcar como finalizado**, sem perder as confirmações.
+
+### PDF no painel dos clientes e escolha de capa e contra capa
+1. Expanda um cliente com arte e abra **Preparar arte no Corel**. Abaixo de Frente e Verso aparece uma frase: **verde-acinzentada** quando o app reconheceu pelo nome ("capa", "frente", "contra capa", "verso", "back"…) e **âmbar com "Confira"** quando não achou pista e escolheu pela ordem alfabética. Teste com arquivos chamados `Frente.png` e `Contra capa.png`: a contra capa deve cair em Verso. Mude um seletor: a frase some.
+2. Clique em **Gerar PDF (Corel)**. No cabeçalho do cliente (mesmo recolhido) aparece **Gerando PDF 0:05**, e dentro do cartão a frase "Gerando PDF no Corel… 0:05" com o cronômetro andando. O botão fica desativado.
+3. Quando o PDF aparecer na pasta (checagem a cada 3 s), a frase muda para "PDF … apareceu na pasta. Finalizando…". Ao terminar, vira **PDF pronto** (verde) e some sozinha em 90 s, ou ao clicar em **Fechar**.
+4. Role a lista ou use **Atualizar lista** durante a geração: o cronômetro e o botão desativado continuam. Feche o Corel antes de gerar: deve aparecer o erro em vermelho no cartão, com **Fechar**.
+5. Se passar de 2 minutos, o cartão avisa "Está demorando… O Corel pode ter travado".
