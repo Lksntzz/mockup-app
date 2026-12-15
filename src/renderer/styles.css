@@ -718,4 +718,16 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .cc-fonte-campo { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
 .cc-trocar-fv { align-self: end; font-size: 12px; padding: 4px 8px; }
 
-.cc-etapa-titulo { font-size: 13px; color: var(--texto-suave, #475467); }
+.cc-etapa-titulo { grid-column: 1 / -1; font-size: 13px; color: var(--texto-suave, #475467); }
+
+.cc-etapas { display: grid; gap: 10px; }
+.cc-etapas-faixa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--borda, #d0d5dd); }
+.cc-etapa-aba { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--texto-suave, #475467); font-size: 13px; cursor: pointer; text-align: left; }
+.cc-etapa-aba:hover { background: #f5f7fa; }
+.cc-etapa-aba.ativa { color: var(--texto, #101828); font-weight: 650; border-bottom-color: var(--texto, #101828); }
+.cc-etapa-bolinha { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 1px solid var(--borda, #d0d5dd); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.cc-etapa-aba.ativa .cc-etapa-bolinha { background: var(--texto, #101828); color: #fff; border-color: transparent; }
+.cc-etapa-bolinha.feito { background: #dcfae6; color: #067647; border-color: transparent; }
+.cc-etapas [hidden] { display: none; }
+.cc-etapas .cc-bloco-corel > summary, .cc-etapas .cc-bloco-arquivos > summary, .cc-etapas .cc-etapa-titulo { display: none; }
+.cc-etapas .cc-bloco-corel, .cc-etapas .cc-bloco-arquivos { border: 0; background: none; }

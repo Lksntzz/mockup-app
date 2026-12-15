@@ -106,6 +106,8 @@ let focarClienteNaLista: string | undefined;
 const clientePorArquivo = new Map<string, string>();
 const arquivoPorCliente = new Map<string, string>();
 const clientesExpandidos = new Set<string>();
+/** Etapa aberta no cartão de cada cliente (1 arte e molde, 2 MKP, 3 arquivos); sobrevive à atualização da lista. */
+const etapaDoCartaoPorCliente = new Map<string, number>();
 const blocosPorCliente = new Map<string, Set<'corel' | 'arquivos'>>();
 const escolhaMkpPorCliente = new Map<string, string>();
 
@@ -1991,6 +1993,8 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
     acoes.classList.add('cc-avisos-acoes');
     avisos.append(acoes);
   }
+  let corelDoCartao: HTMLDetailsElement | undefined;
+  let mkpDoCartao: HTMLElement | undefined;
   // só oferece fazer o MKP enquanto ele ainda não está pronto; nomes MKP* já são o mockup pronto
   if (c.etapa === 1 && c.situacao !== 'pronta-para-aprovar') {
     const { doCliente, doCorel, artes } = fontesDoMkp(c);
@@ -2245,8 +2249,10 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       });
       fazerMkp.disabled = !escolhida || c.chegando;
       if (seletorMkp) seletorMkp.disabled = c.chegando;
-      linha.append(blocoCorel, grupoMkp); // na ordem do trabalho: 1 arte e molde, 2 MKP, 3 arquivos
-      if (blocoCorel.open) queueMicrotask(() => { if (blocoCorel.isConnected) carregarPaginasNoCorel?.(); });
+      corelDoCartao = blocoCorel;
+      mkpDoCartao = grupoMkp;
+      blocoCorel.open = true; // em etapas, o bloco é o painel da etapa 1: o título dele fica escondido
+      queueMicrotask(() => { if (blocoCorel.isConnected) carregarPaginasNoCorel?.(); });
     }
   }
 
@@ -2301,8 +2307,51 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
     const blocoArquivos = blocoRecolhivel('arquivos', c.arquivos.length
       ? `3 · Arquivos e prévias · ${c.arquivos.length} ${c.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`
       : '3 · Arquivos e prévias', montarArquivos);
-    linha.append(blocoArquivos);
-    if (blocoArquivos.open) montarArquivos();
+    if (corelDoCartao && mkpDoCartao) {
+      // três etapas, uma de cada vez: 1 arte e molde, 2 MKP, 3 arquivos. A de arquivos só carrega quando é aberta.
+      const painelCorel = corelDoCartao;
+      const painelMkp = mkpDoCartao;
+      const corelFeito = c.arquivos.some((n) => /\.cdr$/i.test(n) && !/^c[oó]pia_de_seguran/i.test(n));
+      const nomes = ['Arte e molde', 'MKP', 'Arquivos'];
+      const paineis: HTMLElement[] = [painelCorel, painelMkp, blocoArquivos];
+      blocoArquivos.open = true;
+      let atual = etapaDoCartaoPorCliente.get(c.caminho) ?? (corelFeito ? 2 : 1);
+      const faixa = document.createElement('div');
+      faixa.className = 'cc-etapas-faixa';
+      faixa.setAttribute('role', 'tablist');
+      const abas = nomes.map((nome, i) => {
+        const aba = document.createElement('button');
+        aba.type = 'button';
+        aba.className = 'cc-etapa-aba';
+        aba.setAttribute('role', 'tab');
+        const bolinha = document.createElement('span');
+        bolinha.className = 'cc-etapa-bolinha';
+        bolinha.textContent = i === 0 && corelFeito ? '✓' : String(i + 1);
+        if (i === 0 && corelFeito) bolinha.classList.add('feito');
+        aba.append(bolinha, nome);
+        aba.addEventListener('click', () => escolher(i + 1));
+        faixa.append(aba);
+        return aba;
+      });
+      const escolher = (n: number) => {
+        atual = n;
+        etapaDoCartaoPorCliente.set(c.caminho, n);
+        paineis.forEach((el, i) => { el.hidden = i + 1 !== n; });
+        abas.forEach((aba, i) => {
+          aba.classList.toggle('ativa', i + 1 === n);
+          aba.setAttribute('aria-selected', String(i + 1 === n));
+        });
+        if (n === 3) montarArquivos();
+      };
+      const area = document.createElement('div');
+      area.className = 'cc-etapas';
+      area.append(faixa, ...paineis);
+      linha.append(area);
+      escolher(atual);
+    } else {
+      linha.append(blocoArquivos);
+      if (blocoArquivos.open) montarArquivos();
+    }
   }
   return linha;
 }
