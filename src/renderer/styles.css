@@ -731,3 +731,23 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .cc-etapas [hidden] { display: none; }
 .cc-etapas .cc-bloco-corel > summary, .cc-etapas .cc-bloco-arquivos > summary, .cc-etapas .cc-etapa-titulo { display: none; }
 .cc-etapas .cc-bloco-corel, .cc-etapas .cc-bloco-arquivos { border: 0; background: none; }
+
+/* Cartão do cliente, linha fechada: limpa, com um ponto de situação e uma só ação em destaque. */
+.cliente-linha { border-left-width: 1px; border-radius: 10px; box-shadow: none; transition: border-color .15s; }
+.cliente-linha::before { display: none; }
+.cliente-linha:hover { transform: none; box-shadow: none; border-color: #c2c8dc; }
+.cliente-linha.com-alteracao { border-color: #d92d20; }
+.cc-cabeca { padding: 8px 14px; gap: 10px; }
+.cc-expandir .cc-id { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; text-align: left; }
+.cc-expandir .cc-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--suave); }
+.cc-meta .selo-situacao { background: none; padding: 0; font-weight: 500; color: var(--suave); display: inline-flex; align-items: center; gap: 6px; }
+.cc-meta .selo-situacao::before { content: ""; display: inline-block; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: #98a2b3; animation: none; }
+.cc-meta .selo-situacao.arte-a-fazer::before { background: #f59e0b; }
+.cc-meta .selo-situacao.em-andamento::before { background: #3b82f6; }
+.cc-meta .selo-situacao.pronta-para-aprovar::before { background: #22a35a; }
+.cc-meta .selo-situacao.arte-a-fazer, .cc-meta .selo-situacao.em-andamento, .cc-meta .selo-situacao.pronta-para-aprovar { background: none; color: var(--suave); }
+.cc-meta .grupo-chip { font-size: 10px; padding: 1px 6px; }
+.cc-expandir .grupo-chip, .cc-expandir .cc-quantidade { display: inline; }
+/* só as ações da etapa 1 (fazer MKP, enviar para Aprovar) têm destaque; o resto fica discreto */
+.cliente-linha:not([data-etapa="1"]) .cc-rapido.primario { background: var(--superficie); color: var(--texto, #101828); border: 1px solid var(--borda); }
+.cliente-linha:not([data-etapa="1"]) .cc-rapido.primario:hover:not(:disabled) { background: #f5f7fa; }

@@ -99,6 +99,11 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 4. Role a lista ou use **Atualizar lista** durante a geração: o cronômetro e o botão desativado continuam. Feche o Corel antes de gerar: deve aparecer o erro em vermelho no cartão, com **Fechar**.
 5. Se passar de 2 minutos, o cartão avisa "Está demorando… O Corel pode ter travado".
 
+### Linha do cliente (fechada) mais limpa
+1. Na aba Cliente, cada linha mostra o **nome** em cima e, embaixo, uma linha pequena: ponto colorido com a situação (âmbar arte para fazer, azul em andamento, verde pronta, cinza nas outras etapas), a quantidade de artes e o grupo (ex.: SHOPEE).
+2. Sem barra colorida na lateral e sem efeito de subir ao passar o mouse. Linha com alteração depois do envio ou que voltou de etapa tem a borda vermelha.
+3. Só os botões da etapa 1 (**Fazer MKP**, **Continuar**, **Enviar para Aprovar**) são azuis. Nas outras etapas (ex.: **Enviar para Impressão**) o botão é branco com borda.
+
 ### Cartão do cliente em três etapas
 1. Expanda um cliente que ainda não está "Pronta para aprovar". Embaixo do cabeçalho aparece uma faixa com **1 Arte e molde**, **2 MKP** e **3 Arquivos**. Só o conteúdo da etapa marcada aparece.
 2. Sem arquivo `.cdr` na pasta, abre na etapa 1. Com `.cdr` (menos a cópia de segurança), a etapa 1 ganha **✓** verde e o cartão abre na 2.

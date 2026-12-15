@@ -1825,6 +1825,7 @@ window.setInterval(() => {
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
   linha.dataset.cliente = c.caminho;
+  linha.dataset.etapa = String(c.etapa);
   linha.className = `cliente-linha${c.alteradoDepoisDoEnvio || c.voltou ? ' com-alteracao' : ''}`;
 
   const cabeca = document.createElement('header');
@@ -1837,13 +1838,11 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   nome.className = 'nome';
   nome.textContent = c.nome;
   nome.title = c.nome;
-  toggle.append(nome);
-  if (c.grupo) {
-    const g = document.createElement('span');
-    g.className = 'grupo-chip';
-    g.textContent = c.grupo;
-    toggle.append(g);
-  }
+  // nome em cima; embaixo, uma linha discreta com a situação, a quantidade de artes e o grupo
+  const identidade = document.createElement('span');
+  identidade.className = 'cc-id';
+  const meta = document.createElement('span');
+  meta.className = 'cc-meta';
   const selo = document.createElement('span');
   selo.className = 'selo-situacao';
   if (c.etapa === 1) {
@@ -1852,12 +1851,19 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   } else {
     selo.textContent = ROTULOS_ETAPAS[c.etapa - 1] ?? '';
   }
-  toggle.append(selo);
   const total = fontesDoMkp(c).artes.length;
   const qtd = document.createElement('span');
   qtd.className = 'cc-quantidade';
   qtd.textContent = `${total} ${total === 1 ? 'arte' : 'artes'}`;
-  toggle.append(qtd);
+  meta.append(selo, qtd);
+  if (c.grupo) {
+    const g = document.createElement('span');
+    g.className = 'grupo-chip';
+    g.textContent = c.grupo;
+    meta.append(g);
+  }
+  identidade.append(nome, meta);
+  toggle.append(identidade);
   const chipPdf = document.createElement('span');
   chipPdf.className = 'cc-pdf-chip';
   chipPdf.hidden = true;
