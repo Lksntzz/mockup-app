@@ -717,3 +717,5 @@ button.cliente-previa-item { min-width: 0; display: grid; gap: 5px; padding: 5px
 .cc-fonte-previa[hidden] { display: none; }
 .cc-fonte-campo { display: grid; gap: 4px; flex: 1 1 140px; min-width: 0; }
 .cc-trocar-fv { align-self: end; font-size: 12px; padding: 4px 8px; }
+
+.cc-etapa-titulo { font-size: 13px; color: var(--texto-suave, #475467); }

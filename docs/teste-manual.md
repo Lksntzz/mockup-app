@@ -99,6 +99,10 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 4. Role a lista ou use **Atualizar lista** durante a geração: o cronômetro e o botão desativado continuam. Feche o Corel antes de gerar: deve aparecer o erro em vermelho no cartão, com **Fechar**.
 5. Se passar de 2 minutos, o cartão avisa "Está demorando… O Corel pode ter travado".
 
+### Ordem do cartão do cliente em etapas
+1. Expanda um cliente que ainda não está "Pronta para aprovar". De cima para baixo devem aparecer: **1 · Preparar arte no Corel (frente, verso e PDF)** (recolhido), **2 · Fazer o MKP** (escolha da arte e botão Fazer MKP) e **3 · Arquivos e prévias**.
+2. Cada bloco abre e fecha como antes e lembra o estado ao atualizar a lista. Nada mudou no que os botões fazem, só na ordem e nos títulos.
+
 ### Miniaturas de frente e verso
 1. Em **Preparar arte no Corel**, cada seletor (Frente do molde, Verso do molde) mostra uma **miniatura** da arte escolhida ao lado. Com PDF, a miniatura é da página selecionada.
 2. Mude um seletor: a miniatura muda junto. Escolha "(sem arte)": a miniatura some.

@@ -1999,7 +1999,11 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       let escolhida = lembrada && artes.includes(lembrada) ? lembrada : artes.length === 1 ? artes[0]! : '';
       const grupoMkp = document.createElement('div');
       grupoMkp.className = 'cc-mkp';
-      const blocoCorel = blocoRecolhivel('corel', 'Preparar arte no Corel', () => carregarPaginasNoCorel?.());
+      const tituloMkp = document.createElement('strong');
+      tituloMkp.className = 'cc-etapa-titulo';
+      tituloMkp.textContent = '2 · Fazer o MKP';
+      grupoMkp.append(tituloMkp);
+      const blocoCorel = blocoRecolhivel('corel', '1 · Preparar arte no Corel (frente, verso e PDF)', () => carregarPaginasNoCorel?.());
       let carregarPaginasNoCorel: (() => void) | undefined;
       const grupoCorel = document.createElement('div');
       grupoCorel.className = 'cc-corel-controles';
@@ -2241,7 +2245,7 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       });
       fazerMkp.disabled = !escolhida || c.chegando;
       if (seletorMkp) seletorMkp.disabled = c.chegando;
-      linha.append(grupoMkp, blocoCorel);
+      linha.append(blocoCorel, grupoMkp); // na ordem do trabalho: 1 arte e molde, 2 MKP, 3 arquivos
       if (blocoCorel.open) queueMicrotask(() => { if (blocoCorel.isConnected) carregarPaginasNoCorel?.(); });
     }
   }
@@ -2295,8 +2299,8 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
       blocoArquivos.append(corpo);
     };
     const blocoArquivos = blocoRecolhivel('arquivos', c.arquivos.length
-      ? `Arquivos e prévias · ${c.arquivos.length} ${c.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`
-      : 'Arquivos e prévias', montarArquivos);
+      ? `3 · Arquivos e prévias · ${c.arquivos.length} ${c.arquivos.length === 1 ? 'arquivo' : 'arquivos'}`
+      : '3 · Arquivos e prévias', montarArquivos);
     linha.append(blocoArquivos);
     if (blocoArquivos.open) montarArquivos();
   }
