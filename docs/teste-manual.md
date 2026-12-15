@@ -99,6 +99,12 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 4. Role a lista ou use **Atualizar lista** durante a geração: o cronômetro e o botão desativado continuam. Feche o Corel antes de gerar: deve aparecer o erro em vermelho no cartão, com **Fechar**.
 5. Se passar de 2 minutos, o cartão avisa "Está demorando… O Corel pode ter travado".
 
+### Miniaturas de frente e verso
+1. Em **Preparar arte no Corel**, cada seletor (Frente do molde, Verso do molde) mostra uma **miniatura** da arte escolhida ao lado. Com PDF, a miniatura é da página selecionada.
+2. Mude um seletor: a miniatura muda junto. Escolha "(sem arte)": a miniatura some.
+3. Clique em **⇄ Trocar frente e verso**: as duas artes e as duas miniaturas se invertem, e a frase de reconhecimento some.
+4. Se um arquivo não puder ser lido, só a miniatura fica de fora; o seletor continua funcionando.
+
 ### Contagem do "Recebendo arquivos"
 1. Gere um PDF (ou copie um arquivo) na pasta de um cliente. No cartão, o aviso passa a mostrar **Recebendo arquivos… libera em 0:29**, descendo de 1 em 1 segundo, e o cabeçalho mostra **Recebendo 0:29**.
 2. Ao chegar em zero a lista se atualiza sozinha: o aviso some e os botões (**Enviar para Aprovar**, **Fazer MKP**) voltam. Se mexerem na pasta de novo, a contagem recomeça.

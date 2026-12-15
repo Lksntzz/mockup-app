@@ -882,6 +882,34 @@ async function lerImagem(bytes: Uint8Array): Promise<Raster> {
   return { width: c.width, height: c.height, data: d.data };
 }
 
+/** Miniaturas das artes do cliente (frente/verso), lidas uma vez por arte e página. */
+const miniaturasDasFontes = new Map<string, Promise<Raster | null>>();
+function miniaturaDaFonte(f: Fonte): Promise<Raster | null> {
+  const chave = `${f.caminho}|${f.pagina ?? 0}`;
+  let p = miniaturasDasFontes.get(chave);
+  if (!p) {
+    p = (async () => {
+      try {
+        const arq = await api.lerPdf(f.caminho);
+        if (!f.pagina) return reduzir(await lerImagem(arq.bytes), 160);
+        const doc = await openPdf(arq.bytes);
+        const antes = paginaInteiraAtual;
+        paginaInteiraAtual = false;
+        try {
+          return reduzir(await lerArteDaPagina(doc, f.pagina, 400), 160);
+        } finally {
+          paginaInteiraAtual = antes;
+          await doc.close().catch(() => undefined);
+        }
+      } catch {
+        return null;
+      }
+    })();
+    miniaturasDasFontes.set(chave, p);
+  }
+  return p;
+}
+
 /** Dados de um trabalho do histórico que está sendo reaberto para edição. */
 interface Retomada {
   escolhas: Choices[];
@@ -2024,8 +2052,29 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
         const preenchedores: Array<() => void> = [];
         const seletor = (rotulo: string, inicial: () => Fonte | undefined, vazio: string) => {
           const caixa = document.createElement('label');
-          caixa.className = 'cc-fonte';
-          caixa.append(`${rotulo}: `);
+          caixa.className = 'cc-fonte cc-fonte-miniatura';
+          const miniatura = document.createElement('canvas');
+          miniatura.className = 'cc-fonte-previa';
+          miniatura.hidden = true;
+          miniatura.setAttribute('aria-hidden', 'true');
+          const campo = document.createElement('span');
+          campo.className = 'cc-fonte-campo';
+          campo.append(`${rotulo}: `);
+          caixa.append(miniatura, campo);
+          let versaoDaMiniatura = 0;
+          const pintarMiniatura = () => {
+            const f = lista.value === '' ? undefined : fontes[Number(lista.value)];
+            const minha = ++versaoDaMiniatura;
+            if (!f) {
+              miniatura.hidden = true;
+              return;
+            }
+            void miniaturaDaFonte(f).then((r) => {
+              if (minha !== versaoDaMiniatura) return;
+              miniatura.hidden = !r;
+              if (r) pintar(miniatura, r);
+            });
+          };
           const lista = document.createElement('select');
           lista.className = 'cc-select';
           const sem = document.createElement('option');
@@ -2044,6 +2093,7 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
             const ini = alvo ? fontes.findIndex((f) => f.caminho === alvo.caminho && f.pagina === alvo.pagina) : -1;
             lista.value = ini >= 0 ? String(ini) : '';
             lista.title = lista.selectedOptions[0]?.textContent ?? ''; // nome inteiro ao passar o mouse (a lista corta nomes longos)
+            pintarMiniatura();
           };
           preencher(inicial());
           // depois de ler os PDFs: tira as páginas que não existem, mantendo a escolha quando ela ainda vale
@@ -2052,13 +2102,37 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
             const existe = escolhida && fontes.some((f) => f.caminho === escolhida.caminho && f.pagina === escolhida.pagina);
             preencher(existe ? escolhida : inicial());
           });
-          lista.addEventListener('change', () => (lista.title = lista.selectedOptions[0]?.textContent ?? ''));
-          caixa.append(lista);
+          lista.addEventListener('change', () => {
+            lista.title = lista.selectedOptions[0]?.textContent ?? '';
+            pintarMiniatura();
+          });
+          campo.append(lista);
           grupoCorel.append(caixa);
-          return atual;
+          const escolher = (alvo: Fonte | undefined) => {
+            const i = alvo ? fontes.findIndex((f) => f.caminho === alvo.caminho && f.pagina === alvo.pagina) : -1;
+            lista.value = i >= 0 ? String(i) : '';
+            lista.title = lista.selectedOptions[0]?.textContent ?? '';
+            pintarMiniatura();
+          };
+          return { atual, escolher };
         };
-        const frenteEscolhida = seletor('Frente do molde', () => padrao.frente, '(sem arte)');
-        const versoEscolhido = seletor('Verso do molde', () => padrao.verso, '(sem arte: criar depois)');
+        const frenteSel = seletor('Frente do molde', () => padrao.frente, '(sem arte)');
+        const versoSel = seletor('Verso do molde', () => padrao.verso, '(sem arte: criar depois)');
+        const frenteEscolhida = frenteSel.atual;
+        const versoEscolhido = versoSel.atual;
+        const trocar = document.createElement('button');
+        trocar.type = 'button';
+        trocar.className = 'cc-trocar-fv secundario';
+        trocar.textContent = '⇄ Trocar frente e verso';
+        trocar.title = 'Inverte as duas artes: use se o app confundiu a capa com a contra capa';
+        trocar.addEventListener('click', () => {
+          const f = frenteSel.atual();
+          const v = versoSel.atual();
+          frenteSel.escolher(v);
+          versoSel.escolher(f);
+          grupoCorel.dispatchEvent(new Event('change'));
+        });
+        grupoCorel.append(trocar);
         // diz como o app escolheu: pelo nome (confiável), pela ordem das páginas, ou por palpite (o designer confere)
         const dicaEscolha = document.createElement('p');
         dicaEscolha.className = 'cc-dica-escolha';
