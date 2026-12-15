@@ -18,6 +18,20 @@ afterEach(() => rm(base, { recursive: true, force: true }));
 const pastas = () => ({ pasta1: p(1), pasta2: p(2), pasta3: p(3) });
 const agoraLonge = () => Date.now() + 120_000;
 
+describe('listarClientes: chegando', () => {
+  test('pasta mexida há pouco informa até quando espera (chegandoAte); pasta parada não', async () => {
+    await pasta('1', 'NOVA'); await arq('1', 'NOVA', 'arte.png');
+    const agora = Date.now();
+    const recente = (await listarClientes(pastas(), agora, 30_000)).clientes[0]!;
+    expect(recente.chegando).toBe(true);
+    expect(recente.chegandoAte).toBeGreaterThan(agora);
+    expect(recente.chegandoAte).toBeLessThanOrEqual(agora + 30_000);
+    const parada = (await listarClientes(pastas(), agora + 120_000, 30_000)).clientes[0]!;
+    expect(parada.chegando).toBe(false);
+    expect(parada.chegandoAte).toBeUndefined();
+  });
+});
+
 describe('listarClientes', () => {
   test('mostra cada cliente na etapa da pasta onde está', async () => {
     await pasta('1', 'A'); await arq('1', 'A', 'arte.png');

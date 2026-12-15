@@ -14,7 +14,7 @@ import { copyToAll, createState, select, setAjuste, setColor, type AppState, typ
 import { abasVisiveis, ROTULOS, vizinha, type Modo } from '../app/abas';
 import { escolhasDoVerso, paraRazao } from '../app/verso';
 import { analisarFrenteEVerso, fontesDaArte, frenteEVersoPadrao, rotuloDaFonte, type Fonte } from '../app/frente-verso';
-import { pdfsNovos, textoDoEstadoPdf, type EstadoPdf } from '../app/pdf-estado';
+import { pdfsNovos, restanteDaChegada, textoDoEstadoPdf, type EstadoPdf } from '../app/pdf-estado';
 
 /** Quantas páginas cada PDF do cliente tem (lido uma vez por arquivo), para o seletor só mostrar páginas que existem. */
 const paginasDosPdfs = new Map<string, number>();
@@ -1767,6 +1767,31 @@ function ligarRelogioPdf(): void {
   }, 1000);
 }
 
+/** Contagem regressiva do "Recebendo arquivos" nos cartões. Quando acaba, recarrega a lista para liberar os botões (sem esperar o ciclo de 60 s). */
+let recarregandoPorChegada = false;
+window.setInterval(() => {
+  const agora = Date.now();
+  let acabou = false;
+  document.querySelectorAll<HTMLElement>('.cliente-linha[data-chegando-ate]').forEach((linha) => {
+    const r = restanteDaChegada(Number(linha.dataset.chegandoAte), agora);
+    const chip = linha.querySelector<HTMLElement>('.cc-chegando-chip');
+    if (chip) {
+      chip.textContent = r.acabou ? 'Liberando…' : r.texto.replace('Recebendo arquivos… libera em ', 'Recebendo ');
+      chip.title = r.texto;
+    }
+    const aviso = linha.querySelector<HTMLElement>('.cc-chegando');
+    if (aviso) aviso.textContent = r.texto;
+    if (r.acabou) acabou = true;
+  });
+  if (acabou && !recarregandoPorChegada && designer.designer && !$('pasta1').hidden) {
+    recarregandoPorChegada = true;
+    void desenharPasta1().finally(() => {
+      // se a pasta ainda estava sendo mexida, a próxima leitura traz um novo prazo
+      window.setTimeout(() => (recarregandoPorChegada = false), 1500);
+    });
+  }
+}, 1000);
+
 function linhaDoCliente(c: Cliente): HTMLElement {
   const linha = document.createElement('article');
   linha.dataset.cliente = c.caminho;
@@ -1807,6 +1832,12 @@ function linhaDoCliente(c: Cliente): HTMLElement {
   chipPdf.className = 'cc-pdf-chip';
   chipPdf.hidden = true;
   toggle.append(chipPdf);
+  if (c.chegando && c.chegandoAte) {
+    linha.dataset.chegandoAte = String(c.chegandoAte);
+    const chipChegando = document.createElement('span');
+    chipChegando.className = 'cc-pdf-chip cc-chegando-chip';
+    toggle.append(chipChegando);
+  }
   const detalhe = document.createElement('div');
   detalhe.className = 'cc-detalhes';
   const expandir = (aberto: boolean): void => {
@@ -1859,7 +1890,7 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
   };
   if (c.etapa === 1 && c.situacao === 'em-andamento' && c.faltando.length) aviso(`Falta: ${c.faltando.join(', ')}`);
   if (c.duplicado) aviso('Mesmo nome em mais de uma etapa');
-  if (c.chegando) aviso('Recebendo arquivos. Aguarde terminar o envio.', 'suave');
+  if (c.chegando) aviso('Recebendo arquivos. Aguarde terminar o envio.', 'suave').classList.add('cc-chegando');
   if (c.etapa === 1 && c.artes.length === 0) aviso('Sem PDF/JPG/PNG na pasta', 'suave');
   if (c.voltou) aviso(`Voltou da Pasta ${c.voltou.de} para a Pasta ${c.voltou.para} (alguém moveu a pasta)`, 'alterado');
   if (c.alteradoDepoisDoEnvio) aviso('Alterado depois do envio: confira com a admin', 'alterado');
@@ -2112,7 +2143,7 @@ function montarDetalhesCliente(c: Cliente): HTMLElement {
           (r) => {
             const atual = estadosPdf.get(c.caminho);
             if (r.ok) {
-              estadosPdf.set(c.caminho, { fase: 'pronto', nome: (atual?.fase === 'gerando' && atual.novo) || 'salvo na pasta do cliente', ate: Date.now() + 90_000 });
+              estadosPdf.set(c.caminho, { fase: 'pronto', nome: (atual?.fase === 'gerando' && atual.novo) || 'salvo na pasta do cliente', duracaoMs: atual?.fase === 'gerando' ? Date.now() - atual.inicio : 0, ate: Date.now() + 90_000 });
               mensagem('PDF gerado. Ele já aparece na lista como PDF do Corel.');
               void desenharPasta1().then(pintarTodosOsEstadosPdf);
             } else {

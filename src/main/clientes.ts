@@ -22,6 +22,8 @@ export interface Cliente {
   arquivos: string[];
   /** Mexida há pouco tempo: os arquivos podem ainda estar subindo. */
   chegando: boolean;
+  /** Quando `chegando`: instante (ms) em que a espera acaba se ninguém mexer mais na pasta. */
+  chegandoAte?: number;
   /** O mesmo nome existe em mais de uma etapa. */
   duplicado?: boolean;
   /** Etapas 2 e 3: algum arquivo foi mexido depois de a pasta ser enviada pelo app. */
@@ -131,6 +133,7 @@ export async function listarClientes(
         exportacoesCorel: exportacoesFora(arquivos, artes),
         arquivos: arquivos.map((i) => i.nome),
         chegando: agora - maisRecente < esperaMs,
+        ...(agora - maisRecente < esperaMs ? { chegandoAte: Math.min(maisRecente + esperaMs, agora + esperaMs) } : {}),
         ...(alterado === undefined ? {} : { alteradoDepoisDoEnvio: alterado }),
       });
     }

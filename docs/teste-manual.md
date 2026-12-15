@@ -98,3 +98,8 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 3. Quando o PDF aparecer na pasta (checagem a cada 3 s), a frase muda para "PDF … apareceu na pasta. Finalizando…". Ao terminar, vira **PDF pronto** (verde) e some sozinha em 90 s, ou ao clicar em **Fechar**.
 4. Role a lista ou use **Atualizar lista** durante a geração: o cronômetro e o botão desativado continuam. Feche o Corel antes de gerar: deve aparecer o erro em vermelho no cartão, com **Fechar**.
 5. Se passar de 2 minutos, o cartão avisa "Está demorando… O Corel pode ter travado".
+
+### Contagem do "Recebendo arquivos"
+1. Gere um PDF (ou copie um arquivo) na pasta de um cliente. No cartão, o aviso passa a mostrar **Recebendo arquivos… libera em 0:29**, descendo de 1 em 1 segundo, e o cabeçalho mostra **Recebendo 0:29**.
+2. Ao chegar em zero a lista se atualiza sozinha: o aviso some e os botões (**Enviar para Aprovar**, **Fazer MKP**) voltam. Se mexerem na pasta de novo, a contagem recomeça.
+3. Ao terminar o PDF, a mensagem verde diz quanto o Corel levou ("levou 0:27").
