@@ -62,7 +62,10 @@ async function temImagensNoMkp(pastaCliente: string): Promise<boolean> {
  * Pastas de cliente na Pasta 1 que ainda não têm o MKP pronto (a subpasta MKP com imagens).
  * `agora` e `esperaMs` existem para testar: pasta mexida há menos de `esperaMs` sai marcada como "chegando".
  */
-export async function listarPendentes(raiz: string, agora = Date.now(), esperaMs = 30_000): Promise<ClientePendente[]> {
+/** Quanto tempo uma pasta mexida fica marcada como "chegando" (arquivos ainda podem estar subindo). Curto demais pode pegar arquivo pela metade em pasta sincronizada. */
+export const ESPERA_CHEGADA_MS = 30_000;
+
+export async function listarPendentes(raiz: string, agora = Date.now(), esperaMs = ESPERA_CHEGADA_MS): Promise<ClientePendente[]> {
   if (!(await ehPasta(raiz))) throw new Error(`Não encontrei a pasta "${raiz}". Escolha a Pasta 1 de novo.`);
   const clientes = (await nomesEm(raiz)).filter((i) => i.pasta);
   const saida: ClientePendente[] = [];

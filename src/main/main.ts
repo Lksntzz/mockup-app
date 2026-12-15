@@ -7,7 +7,6 @@ import {
   Menu,
   nativeImage,
   Notification,
-  powerMonitor,
   safeStorage,
   shell,
   Tray,
@@ -45,6 +44,7 @@ import { aoSair, pedidoValido } from "./converte-ipc";
 import { linkDeLicencaPermitido } from "../converte/licencas";
 import { caminhoDoFfmpeg } from "./ffmpeg-caminho";
 import {
+  ESPERA_CHEGADA_MS,
   ehPasta,
   moverParaAprovar,
   moverParaEtapa,
@@ -83,7 +83,6 @@ import {
   rodarMacroDoCorel,
 } from "./corel";
 import {
-  atualizacaoPodeInstalarSozinha,
   deveEsconderAoFechar,
   iniciaOculto,
 } from "./segundo-plano";
@@ -354,18 +353,7 @@ const atualizador = criarAtualizador({
     BrowserWindow.getAllWindows().forEach((w) =>
       w.webContents.send("atualizacao", estado),
     ),
-  // instala sozinho no Modo designer: com a janela escondida perto do relógio, ou com a janela aberta mas ninguém mexendo no computador há 5 minutos
-  ocioso: () =>
-    atualizacaoPodeInstalarSozinha({
-      designer: designerLigado,
-      janelaEmUso: BrowserWindow.getAllWindows().some(
-        (w) => w.isVisible() && !w.isMinimized(),
-      ),
-      segundosParado: powerMonitor.getSystemIdleTime(),
-      ocupado: appOcupado || corelOcupado > 0 || (conversorAtual?.ocupado() ?? false),
-    }),
 });
-setInterval(() => atualizador.instalarSeOcioso(), 10 * 1000);
 ipcMain.handle("versao", () => app.getVersion());
 
 /** Quem está usando: o usuário do Windows. Cada operador tem o seu histórico, numa pasta só dele. */
@@ -793,7 +781,7 @@ ipcMain.handle("cliente-previa-imagem", async (_e, caminho: unknown, nome: unkno
 });
 ipcMain.handle("clientes-listar", async () => {
   const c = await exigirDesigner();
-  const r = await listarClientes(c, Date.now(), 30_000, c.enviados);
+  const r = await listarClientes(c, Date.now(), ESPERA_CHEGADA_MS, c.enviados);
   // aviso "voltou da Pasta X para a Pasta Y": compara com onde cada cliente foi visto da última vez
   const antes = { etapas: c.etapas ?? {}, voltas: c.voltas ?? {} };
   const depois = atualizarEtapas(antes, r.clientes, Date.now());

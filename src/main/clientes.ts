@@ -1,5 +1,5 @@
 import { basename, extname } from 'node:path';
-import { EXT_ARTE, ehGrupo, ehPasta, nomesEm, verificarProntidao } from './pasta-fluxo';
+import { ESPERA_CHEGADA_MS, EXT_ARTE, ehGrupo, ehPasta, nomesEm, verificarProntidao } from './pasta-fluxo';
 
 export type Etapa = 1 | 2 | 3 | 4;
 export type Situacao = 'arte-a-fazer' | 'em-andamento' | 'pronta-para-aprovar' | 'em-etapa';
@@ -83,7 +83,7 @@ export const chaveDe = (c: { nome: string; grupo?: string }) => (c.grupo ? `${c.
 export async function listarClientes(
   pastas: Pastas,
   agora = Date.now(),
-  esperaMs = 30_000,
+  esperaMs = ESPERA_CHEGADA_MS,
   enviados: Record<string, number> = {},
 ): Promise<{ clientes: Cliente[]; avisos: string[] }> {
   const clientes: Cliente[] = [];

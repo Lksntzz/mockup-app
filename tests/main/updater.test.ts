@@ -24,10 +24,10 @@ class AtualizadorFalso extends EventEmitter {
   }
 }
 
-function montar(ativo = true, ocioso: () => boolean = () => false) {
+function montar(ativo = true) {
   const updater = new AtualizadorFalso();
   const estados: EstadoAtualizacao[] = [];
-  const at = criarAtualizador({ updater, ativo, enviar: (e) => estados.push(e), ocioso });
+  const at = criarAtualizador({ updater, ativo, enviar: (e) => estados.push(e) });
   return { updater, estados, at };
 }
 
@@ -45,10 +45,10 @@ describe('atualizador: instalado x desenvolvimento', () => {
     expect(estados).toHaveLength(1);
     expect(estados[0]).toMatchObject({ tipo: 'erro', manual: true });
   });
-  test('instalado: liga o download automático e a instalação ao fechar', () => {
+  test('instalado: baixa sozinho, mas NUNCA instala ao fechar o app (só no "Reiniciar e atualizar")', () => {
     const { updater } = montar(true);
     expect(updater.autoDownload).toBe(true);
-    expect(updater.autoInstallOnAppQuit).toBe(true);
+    expect(updater.autoInstallOnAppQuit).toBe(false);
   });
 });
 
@@ -114,33 +114,23 @@ describe('atualizador: instalar', () => {
   });
 });
 
-describe('atualizador: instalar sozinho quando o app está escondido', () => {
-  test('baixou e o app está escondido: instala na hora, em silêncio e reabrindo', () => {
-    const { updater } = montar(true, () => true);
+describe('atualizador: baixa sozinho, mas só instala quando a pessoa clica', () => {
+  test('baixou: fica "pronta" e NÃO instala sozinha', () => {
+    const { updater, estados } = montar(true);
     updater.emit('update-downloaded', { version: '9.9.9' });
-    expect(updater.instalou).toBe(1);
-    expect(updater.argumentos).toEqual([true, true]);
-  });
-  test('baixou com a janela em uso: não instala; instala depois que o app ficar escondido', () => {
-    let escondido = false;
-    const { updater, at } = montar(true, () => escondido);
-    updater.emit('update-downloaded', { version: '9.9.9' });
-    expect(updater.instalou).toBe(0);
-    at.instalarSeOcioso();
-    expect(updater.instalou).toBe(0);
-    escondido = true;
-    at.instalarSeOcioso();
-    expect(updater.instalou).toBe(1);
-  });
-  test('sem versão baixada não instala nada, mesmo escondido', () => {
-    const { updater, at } = montar(true, () => true);
-    at.instalarSeOcioso();
+    expect(estados.at(-1)).toEqual({ tipo: 'pronta', versao: '9.9.9' });
     expect(updater.instalou).toBe(0);
   });
-  test('o botão Reiniciar continua instalando na hora (janela aberta)', () => {
-    const { updater, at } = montar(true, () => false);
+  test('o botão Reiniciar instala na hora, em silêncio e reabrindo', () => {
+    const { updater, at } = montar(true);
     updater.emit('update-downloaded', { version: '9.9.9' });
     at.instalar();
     expect(updater.instalou).toBe(1);
+    expect(updater.argumentos).toEqual([true, true]);
+  });
+  test('sem versão baixada o botão Reiniciar não faz nada', () => {
+    const { updater, at } = montar(true);
+    at.instalar();
+    expect(updater.instalou).toBe(0);
   });
 });

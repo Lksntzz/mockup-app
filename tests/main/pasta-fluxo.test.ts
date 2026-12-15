@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { listarPendentes, moverParaAprovar, moverParaEtapa, origemDoCliente, verificarProntidao } from '../../src/main/pasta-fluxo';
+import { ESPERA_CHEGADA_MS, listarPendentes, moverParaAprovar, moverParaEtapa, origemDoCliente, verificarProntidao } from '../../src/main/pasta-fluxo';
 
 let raiz = '';
 let aprovar = '';
@@ -52,6 +52,14 @@ describe('listarPendentes', () => {
     await utimes(join(raiz, 'NOVO', 'arte.png'), velho, velho);
     await utimes(join(raiz, 'NOVO'), velho, velho);
     expect((await listarPendentes(raiz, agora, 30_000))[0]?.chegando).toBe(false);
+  });
+  test('a espera padrão é de 30 segundos: aos 15 s ainda está "chegando", aos 45 s não', async () => {
+    expect(ESPERA_CHEGADA_MS).toBe(30_000);
+    await pasta('NOVO');
+    await arq('NOVO', 'arte.png');
+    const agora = Date.now();
+    expect((await listarPendentes(raiz, agora + 15_000))[0]?.chegando).toBe(true);
+    expect((await listarPendentes(raiz, agora + 45_000))[0]?.chegando).toBe(false);
   });
   test('raiz que não existe devolve erro claro', async () => {
     await expect(listarPendentes(join(raiz, 'nao-existe'), Date.now(), 0)).rejects.toThrow(/pasta/i);

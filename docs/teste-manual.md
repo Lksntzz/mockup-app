@@ -103,3 +103,8 @@ Use, se possível, um computador (ou usuário) que **nunca teve** o app, o Node 
 1. Gere um PDF (ou copie um arquivo) na pasta de um cliente. No cartão, o aviso passa a mostrar **Recebendo arquivos… libera em 0:29**, descendo de 1 em 1 segundo, e o cabeçalho mostra **Recebendo 0:29**.
 2. Ao chegar em zero a lista se atualiza sozinha: o aviso some e os botões (**Enviar para Aprovar**, **Fazer MKP**) voltam. Se mexerem na pasta de novo, a contagem recomeça.
 3. Ao terminar o PDF, a mensagem verde diz quanto o Corel levou ("levou 0:27").
+
+### Atualização do app: baixa sozinha, instala só no clique
+1. Com uma versão nova publicada, abra o app. Ele verifica e baixa sozinho, em segundo plano.
+2. Quando terminar, aparece a faixa **"A versão X está pronta."** com o botão **Reiniciar e atualizar**. O app **não** reinicia sozinho, nem com a janela escondida ou você parado, e **não** instala ao fechar.
+3. Clique em **Reiniciar e atualizar**: o app mostra "Atualizando…", fecha e reabre já na versão nova. Se fechar o app sem clicar, a versão antiga continua a mesma na próxima abertura.

@@ -1,5 +1,6 @@
 import { chaveDoAjuste, type Ajuste } from './ajuste';
 import { blendOver, newRaster } from './blend';
+import { compensarCamadasDeLuz } from './cor-fiel';
 import type { Accessory, Choices, Pack, Raster, StackLayer } from './types';
 import { warpToQuad } from './warp';
 
@@ -57,6 +58,7 @@ function arteProntaDe(pack: Pack, layers: Map<string, Raster>, art: Raster, ajus
   const guardada = cacheDaFrente.get(art);
   if (guardada && guardada.pack === pack && guardada.chave === chave) return guardada.pronta;
   const pronta = prepararArte(pack, layers, art, pack.artCorners, pack.artMask, 0, ajuste);
+  compensarCamadasDeLuz(pack, layers, pronta); // cor fiel: a luz do pacote não tira a saturação da arte do cliente
   cacheDaFrente.set(art, { pack, chave, pronta });
   return pronta;
 }
